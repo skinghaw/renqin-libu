@@ -8,7 +8,8 @@
 
 ## 下载与文档
 
-- **APK 下载**：[GitHub Releases · v2.3.0](https://github.com/skinghaw/renqin-libu/releases/latest)（`人亲礼簿-v2.3.0.apk`，约 306 KB，Android 8.0+）
+- **APK 下载**：[renqin-libu-v2.3.0.apk](https://github.com/skinghaw/renqin-libu/releases/download/v2.3.0/renqin-libu-v2.3.0.apk)（约 306 KB，Android 8.0+）
+- **Release 页面（APK / 源码包 / 使用说明）**：[Releases · v2.3.0](https://github.com/skinghaw/renqin-libu/releases/tag/v2.3.0)
 - **使用说明**：[docs/使用说明.md](docs/使用说明.md)
 - **导入使用描述（Excel + 照片批量绑定 / 给其他 Agent 的模板）**：[docs/导入使用描述.md](docs/导入使用描述.md)
 - **源码目录**：[android/](android/)（v2.3.0，versionCode 6 / versionName 2.3.0）
