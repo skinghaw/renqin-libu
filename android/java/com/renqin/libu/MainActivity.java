@@ -39,8 +39,11 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.text.Collator;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -62,7 +65,7 @@ public class MainActivity extends Activity {
     private AppStore store;
 
     // Root bottom navigation
-    private int rootTab = 0; // 0 账簿, 1 我的
+    private int rootTab = 0; // 0 账本, 1 我的
     private FrameLayout contentHost;
     private LinearLayout ledgerView, mineContent, bottomNav;
     private ScrollView mineScroll;
@@ -70,9 +73,9 @@ public class MainActivity extends Activity {
     private TextView navBookLabel, navUserLabel;
 
     // Ledger tab controls
-    private TextView tvDocName, tvTopStatus, btnImport, btnEdit, btnMore;
-    private LinearLayout topActionBar, ledgerBody, emptyLedgerPanel;
-    private int ledgerMode = 0; // 0 礼金账簿, 1 回礼账本
+    private TextView tvDocName, tvTopStatus, btnImport, btnEdit, btnMore, tvRenameDoc;
+    private LinearLayout topActionBar, ledgerBody, emptyLedgerPanel, tabWrap;
+    private int ledgerMode = 0; // 0 礼金账本, 1 回礼账本
     private Ui.Segmented modeSeg;
     private FrameLayout returnsHost;
     private ReturnsPanel returnsPanel;
@@ -94,6 +97,7 @@ public class MainActivity extends Activity {
     private TextView[] pendingChips = new TextView[4];
 
     private List<LedgerData.Detail> detailList = new ArrayList<>();
+    private List<AggregatePerson> aggregatePeople = new ArrayList<>();
     private List<LedgerData.PageInfo> pageList = new ArrayList<>();
     private List<LedgerData.SurnameStat> surnameList = new ArrayList<>();
     private List<PendingRow> pendingRows = new ArrayList<>();
@@ -183,7 +187,7 @@ public class MainActivity extends Activity {
         navBookIcon = new GlyphView(this);
         navBookIcon.setType(GlyphView.BOOK);
         bookItem.addView(navBookIcon, new LinearLayout.LayoutParams(Ui.dp(this, 25), Ui.dp(this, 25)));
-        navBookLabel = Ui.tv(this, "账簿", 10.5f, Ui.BLUE, true);
+        navBookLabel = Ui.tv(this, "账本", 10.5f, Ui.BLUE, true);
         navBookLabel.setGravity(Gravity.CENTER);
         navBookLabel.setPadding(0, Ui.dp(this, 2), 0, 0);
         bookItem.addView(navBookLabel);
@@ -283,10 +287,10 @@ public class MainActivity extends Activity {
         titleRow.addView(title);
         root.addView(titleRow, Ui.lpMatchWrap());
 
-        // 礼金账簿 / 回礼账本 switch inside the 账簿 tab
+        // 礼金账本 / 回礼账本 switch inside the 账本 tab
         LinearLayout modeWrap = new LinearLayout(this);
         modeWrap.setPadding(Ui.dp(this, 16), Ui.dp(this, 5), Ui.dp(this, 16), Ui.dp(this, 6));
-        modeSeg = new Ui.Segmented(this, new String[]{"礼金账簿", "回礼账本"}, 0, new Ui.OnSegSelect() {
+        modeSeg = new Ui.Segmented(this, new String[]{"礼金账本", "回礼账本"}, 0, new Ui.OnSegSelect() {
             @Override public void onSelect(int index) {
                 if (ledgerMode == index) return;
                 ledgerMode = index;
@@ -321,6 +325,7 @@ public class MainActivity extends Activity {
         tvDocName.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { renameDoc(); } });
         docRow.addView(tvDocName, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView rename = Ui.tv(this, "重命名", 12.5f, Ui.BLUE, true);
+        this.tvRenameDoc = rename;
         rename.setPadding(Ui.dp(this, 10), Ui.dp(this, 4), 0, Ui.dp(this, 4));
         rename.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { renameDoc(); } });
         docRow.addView(rename);
@@ -328,6 +333,7 @@ public class MainActivity extends Activity {
 
         // main tab segmented control
         LinearLayout tabWrap = new LinearLayout(this);
+        this.tabWrap = tabWrap;
         tabWrap.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 8));
         tabSeg = new Ui.Segmented(this, new String[]{"礼金明细", "分页核对", "姓氏汇总", "待确认清单"}, 0,
                 new Ui.OnSegSelect() {
@@ -554,10 +560,10 @@ public class MainActivity extends Activity {
         ImageView icon = new ImageView(this);
         icon.setImageResource(R.mipmap.ic_launcher);
         box.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 76), Ui.dp(this, 76)));
-        TextView t = Ui.tv(this, "还没有账簿", 23f, Ui.TEXT, true);
+        TextView t = Ui.tv(this, "还没有账本", 23f, Ui.TEXT, true);
         t.setPadding(0, Ui.dp(this, 14), 0, 0);
         box.addView(t);
-        TextView d = Ui.tv(this, "App 不再内置默认账簿，数据需要你手动导入。\n可以导入本地 xlsx 表格，或用「图片识别」按账簿顺序添加页照片：第 1 张自动绑定 P1，第 2 张绑定 P2……页内姓名、礼金、备注都会绑定到该页照片。", 13.5f, Ui.SECONDARY, false);
+        TextView d = Ui.tv(this, "App 不再内置默认账本，数据需要你手动导入。\n可以导入本地 xlsx 表格，或用「图片识别」按账本顺序添加页照片：第 1 张自动绑定 P1，第 2 张绑定 P2……页内姓名、礼金、备注都会绑定到该页照片。", 13.5f, Ui.SECONDARY, false);
         d.setGravity(Gravity.CENTER);
         d.setLineSpacing(Ui.dp(this, 4), 1f);
         d.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 18));
@@ -573,7 +579,7 @@ public class MainActivity extends Activity {
         b2.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { startImageImportFlow(); } });
         box.addView(b2, l1);
 
-        TextView b3 = Ui.tv(this, "去「我的」手动创建空账簿", 14.5f, Ui.BLUE, true);
+        TextView b3 = Ui.tv(this, "去「我的」手动创建空账本", 14.5f, Ui.BLUE, true);
         b3.setGravity(Gravity.CENTER);
         b3.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
         b3.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showRootTab(1, true); } });
@@ -717,6 +723,32 @@ public class MainActivity extends Activity {
     }
 
     private void openFilterDialog() {
+        if (store.aggregateMode) {
+            Set<String> set = new LinkedHashSet<>();
+            for (AppStore.AggregateEntry e : store.getAllDetailEntries()) {
+                if (e.detail != null && e.detail.surname != null && !e.detail.surname.trim().isEmpty()) {
+                    set.add(e.detail.surname.trim());
+                }
+            }
+            List<String> surnames = new ArrayList<>(set);
+            Collections.sort(surnames, new Comparator<String>() {
+                @Override public int compare(String a, String b) {
+                    String pa = store.data.pinyinOf(a);
+                    String pb = store.data.pinyinOf(b);
+                    int c = (pa == null ? "" : pa).compareToIgnoreCase(pb == null ? "" : pb);
+                    return c != 0 ? c : a.compareTo(b);
+                }
+            });
+            Ui.showFilterDialog(this, surnames, new ArrayList<String>(), filterSurnames, filterPages, false,
+                    new Ui.OnFilterApply() {
+                @Override public void onApply(Set<String> surnames, Set<String> pages) {
+                    filterSurnames.clear(); filterSurnames.addAll(surnames);
+                    filterPages.clear();
+                    refreshAll();
+                }
+            });
+            return;
+        }
         List<String> surnames = new ArrayList<>();
         for (LedgerData.SurnameStat s : store.data.surnames) surnames.add(s.surname);
         List<String> pages = new ArrayList<>();
@@ -772,7 +804,7 @@ public class MainActivity extends Activity {
         topActionBar.setVisibility(View.VISIBLE);
         if (modeSeg != null) modeSeg.setSelected(0, false);
         if (!store.hasLedger() || store.getActiveLedger() == null) {
-            tvDocName.setText("还没有账簿 · 请先导入或创建");
+            tvDocName.setText("还没有账本 · 请先导入或创建");
             tvTopStatus.setText("● 本地保存");
             tvTopStatus.setTextColor(Ui.GREEN_TEXT);
             ledgerBody.setVisibility(View.GONE);
@@ -787,6 +819,14 @@ public class MainActivity extends Activity {
         btnImport.setVisibility(View.VISIBLE);
         btnEdit.setVisibility(View.VISIBLE);
         btnMore.setVisibility(View.VISIBLE);
+        if (store.aggregateMode) {
+            refreshAggregateView();
+            refreshMine();
+            return;
+        }
+        if (tabWrap != null) tabWrap.setVisibility(View.VISIBLE);
+        if (sortSeg != null) sortSeg.view.setVisibility(View.VISIBLE);
+        if (tvRenameDoc != null) tvRenameDoc.setVisibility(View.VISIBLE);
         LedgerData data = store.data;
         tvDocName.setText("账本：" + store.docName);
         btnEdit.setText(editMode ? "完成" : "编辑");
@@ -966,6 +1006,222 @@ public class MainActivity extends Activity {
         surnameAdapter.notifyDataSetChanged();
         pendingAdapter.notifyDataSetChanged();
         refreshMine();
+    }
+
+    /** 合计账本 mode: merged gift detail statistics across every ledger (surname-only filtering). */
+    private void refreshAggregateView() {
+        tab = 0;
+        editMode = false;
+        sortByPage = false;
+        filterPages.clear();
+
+        btnImport.setVisibility(View.VISIBLE);
+        btnEdit.setVisibility(View.GONE);
+        btnMore.setVisibility(View.GONE);
+        tvDocName.setText("合计账本 · 共 " + store.ledgers.size() + " 个账本");
+        if (tvRenameDoc != null) tvRenameDoc.setVisibility(View.GONE);
+        tvTopStatus.setText("● 合计模式 · 本地保存");
+        tvTopStatus.setTextColor(Ui.BRAND);
+        if (tabWrap != null) tabWrap.setVisibility(View.GONE);
+        sortArea.setVisibility(View.VISIBLE);
+        if (sortSeg != null) sortSeg.view.setVisibility(View.GONE);
+        searchFilterRow.setVisibility(View.VISIBLE);
+        searchBox.setVisibility(View.VISIBLE);
+        btnFilter.setVisibility(View.VISIBLE);
+        pendingChipsArea.setVisibility(View.GONE);
+        detailWrap.setVisibility(View.VISIBLE);
+        lvPages.setVisibility(View.GONE);
+        lvSurnames.setVisibility(View.GONE);
+        lvPending.setVisibility(View.GONE);
+        alphaBar.setVisibility(View.VISIBLE);
+        btnClearSearch.setVisibility(searchQuery.isEmpty() ? View.GONE : View.VISIBLE);
+        searchIcon.setTint(searchQuery.isEmpty() ? Ui.SECONDARY : Ui.BLUE);
+
+        boolean showFilterSummary = hasActiveFilter();
+        filterSummaryRow.setVisibility(showFilterSummary ? View.VISIBLE : View.GONE);
+        if (showFilterSummary) {
+            StringBuilder fs = new StringBuilder("已筛选：");
+            if (!filterSurnames.isEmpty()) {
+                fs.append("姓氏 ");
+                int k = 0;
+                for (String s : filterSurnames) {
+                    if (k > 0) fs.append("、");
+                    if (k < 4) fs.append(s);
+                    k++;
+                }
+                if (k > 4) fs.append(" 等").append(k).append("个");
+                fs.append("  ");
+            }
+            if (letterFilter != null) fs.append("首字母 ").append(letterFilter);
+            tvFilterSummary.setText(fs.toString().trim());
+        }
+
+        List<AppStore.AggregateEntry> all = store.getAllDetailEntries();
+        final Collator coll = Collator.getInstance(Locale.CHINA);
+        Collections.sort(all, new Comparator<AppStore.AggregateEntry>() {
+            @Override public int compare(AppStore.AggregateEntry ea, AppStore.AggregateEntry eb) {
+                LedgerData.Detail a = ea.detail, b = eb.detail;
+                String sa = a.surname == null ? "" : a.surname;
+                String sb = b.surname == null ? "" : b.surname;
+                String pa = store.data.pinyinOf(sa);
+                String pb = store.data.pinyinOf(sb);
+                int cs = (pa == null ? "" : pa).compareToIgnoreCase(pb == null ? "" : pb);
+                if (cs != 0) return cs;
+                int csn = sa.compareTo(sb);
+                if (csn != 0) return csn;
+                String na = a.name == null ? "" : a.name;
+                String nb = b.name == null ? "" : b.name;
+                int c = coll.compare(na, nb);
+                if (c != 0) return c;
+                int li = Integer.compare(store.ledgers.indexOf(ea.ledger), store.ledgers.indexOf(eb.ledger));
+                if (li != 0) return li;
+                int p = Integer.compare(LedgerData.pageNumber(a.page), LedgerData.pageNumber(b.page));
+                return p != 0 ? p : Integer.compare(a.col, b.col);
+            }
+        });
+
+        LinkedHashMap<String, AggregatePerson> groups = new LinkedHashMap<>();
+        Set<String> avail = new HashSet<>();
+        double totalAmount = 0;
+        int confirmedAll = 0;
+        for (AppStore.AggregateEntry e : all) {
+            LedgerData.Detail d = e.detail;
+            String nm = d.name == null ? "" : d.name.trim();
+            if (nm.isEmpty()) nm = "（未命名）";
+            AggregatePerson p = groups.get(nm);
+            if (p == null) {
+                p = new AggregatePerson();
+                p.name = nm;
+                p.surname = d.surname == null || d.surname.trim().isEmpty()
+                        ? LedgerData.guessSurname(nm) : d.surname.trim();
+                groups.put(nm, p);
+            }
+            p.entries.add(e);
+            if (d.amount != null) {
+                p.total += d.amount;
+                p.hasAmount = true;
+                totalAmount += d.amount;
+            }
+            if (store.isConfirmedIn(e.ledgerId, d.id)) confirmedAll++;
+            avail.add(initialOf(p.surname));
+        }
+
+        aggregatePeople = new ArrayList<>();
+        for (AggregatePerson p : groups.values()) {
+            p.total = LedgerData.round2(p.total);
+            Set<String> lids = new HashSet<>();
+            for (AppStore.AggregateEntry e : p.entries) lids.add(e.ledgerId);
+            p.ledgerCount = lids.size();
+            aggregatePeople.add(p);
+        }
+        totalAmount = LedgerData.round2(totalAmount);
+        int totalRecords = all.size();
+        int totalPending = totalRecords - confirmedAll;
+
+        alphaBar.setAvailableLetters(avail);
+        alphaBar.setActiveLetter(letterFilter);
+
+        List<AggregatePerson> filtered = new ArrayList<>();
+        int shownRecords = 0;
+        double shownTotal = 0;
+        for (AggregatePerson p : aggregatePeople) {
+            if (!matchesAggregatePerson(p, searchQuery)) continue;
+            filtered.add(p);
+            shownRecords += p.entries.size();
+            shownTotal += p.total;
+        }
+        shownTotal = LedgerData.round2(shownTotal);
+        aggregatePeople = filtered;
+
+        if (hasActiveQuery()) {
+            sumDetail.title.setText("筛选结果 · " + aggregatePeople.size() + " 人 / " + shownRecords + " 笔"
+                    + (searchQuery.isEmpty() ? "" : " · 搜索「" + searchQuery + "」"));
+            sumDetail.big.setText(Ui.totalMoney(shownTotal, store.privacyMode));
+            sumDetail.sub.setText("全部账本合计 " + Ui.totalMoney(totalAmount, store.privacyMode)
+                    + " · " + store.ledgers.size() + " 个账本 · 共 " + totalRecords + " 笔");
+        } else {
+            sumDetail.title.setText("合计礼金总额 · 共 " + store.ledgers.size() + " 个账本");
+            sumDetail.big.setText(Ui.totalMoney(totalAmount, store.privacyMode));
+            sumDetail.sub.setText("共 " + aggregatePeople.size() + " 人 / " + totalRecords + " 笔 · 已确认 "
+                    + confirmedAll + " 笔 · 待确认 " + totalPending + " 笔");
+        }
+        tvSortInfo.setText("显示 " + aggregatePeople.size() + " 人 / " + shownRecords + " 笔 · 按姓氏");
+        detailAdapter.notifyDataSetChanged();
+    }
+
+    private boolean matchesAggregatePerson(AggregatePerson p, String q) {
+        if (!filterSurnames.isEmpty() && !filterSurnames.contains(p.surname)) return false;
+        if (letterFilter != null && !letterFilter.equals(initialOf(p.surname))) return false;
+        if (q == null || q.isEmpty()) return true;
+        String lq = q.toLowerCase(Locale.ROOT);
+        if (p.name != null && p.name.toLowerCase(Locale.ROOT).contains(lq)) return true;
+        if (p.surname != null && p.surname.toLowerCase(Locale.ROOT).contains(lq)) return true;
+        String py = store.data.pinyinOf(p.surname);
+        return py != null && py.contains(lq);
+    }
+
+    private View buildAggregatePersonRow(final AggregatePerson p) {
+        LinearLayout outer = cardOuter();
+        boolean allConfirmed = true;
+        boolean hasPending = false;
+        for (AppStore.AggregateEntry e : p.entries) {
+            if (store.isConfirmedIn(e.ledgerId, e.detail.id)) {
+                // confirmed
+            } else {
+                allConfirmed = false;
+                hasPending = true;
+            }
+        }
+        LinearLayout card = rowCard(Ui.CARD, 0, 0);
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        row1.setGravity(Gravity.CENTER_VERTICAL);
+        View dot = new View(this);
+        dot.setBackground(Ui.roundRect(this, hasPending ? 0xFFE0A800 : Ui.GREEN, 4, 0, 0));
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(Ui.dp(this, 8), Ui.dp(this, 8));
+        dlp.rightMargin = Ui.dp(this, 7);
+        row1.addView(dot, dlp);
+        TextView name = Ui.tv(this, p.name, 17f, Ui.TEXT, true);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        row1.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView amt = Ui.tv(this, p.hasAmount ? Ui.money(p.total) : "金额未填", 17f,
+                p.hasAmount ? Ui.BRAND : Ui.ORANGE, true);
+        row1.addView(amt);
+        card.addView(row1, Ui.lpMatchWrap());
+
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        row2.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        r2lp.topMargin = Ui.dp(this, 5);
+        StringBuilder meta = new StringBuilder();
+        meta.append("共 ").append(p.entries.size()).append(" 笔 · ").append(p.ledgerCount).append(" 个账本");
+        LinkedHashSet<String> lnames = new LinkedHashSet<>();
+        for (AppStore.AggregateEntry e : p.entries) lnames.add(e.ledgerName);
+        if (!lnames.isEmpty()) {
+            meta.append(" · ");
+            int k = 0;
+            for (String s : lnames) {
+                if (k > 0) meta.append(" / ");
+                meta.append(s);
+                k++;
+            }
+        }
+        TextView mt = Ui.tv(this, meta.toString(), 12f, allConfirmed ? Ui.SECONDARY : Ui.YELLOW_TEXT, false);
+        mt.setSingleLine(true);
+        mt.setEllipsize(TextUtils.TruncateAt.END);
+        row2.addView(mt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(row2, r2lp);
+
+        card.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { openAggregateDetail(p.name); }
+        });
+        name.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { openAggregateDetail(p.name); }
+        });
+        outer.addView(card, Ui.lpMatchWrap());
+        return outer;
     }
 
     private List<LedgerData.SurnameStat> buildFilteredSurnameStats(List<LedgerData.Detail> list) {
@@ -1292,11 +1548,31 @@ public class MainActivity extends Activity {
 
     // ======================= Adapters =======================
 
+    /** One person grouped across every ledger for 合计账本 mode. */
+    private static class AggregatePerson {
+        String name = "";
+        String surname = "";
+        List<AppStore.AggregateEntry> entries = new ArrayList<>();
+        double total = 0;
+        boolean hasAmount = false;
+        int ledgerCount = 0;
+    }
+
     private class DetailAdapter extends BaseAdapter {
-        @Override public int getCount() { return detailList.size() + (detailList.isEmpty() ? 1 : 0); }
-        @Override public Object getItem(int position) { return position < detailList.size() ? detailList.get(position) : null; }
+        @Override public int getCount() {
+            if (store.aggregateMode) return aggregatePeople.size() + (aggregatePeople.isEmpty() ? 1 : 0);
+            return detailList.size() + (detailList.isEmpty() ? 1 : 0);
+        }
+        @Override public Object getItem(int position) {
+            if (store.aggregateMode) return position < aggregatePeople.size() ? aggregatePeople.get(position) : null;
+            return position < detailList.size() ? detailList.get(position) : null;
+        }
         @Override public long getItemId(int position) { return position; }
         @Override public View getView(int position, View convertView, ViewGroup parent) {
+            if (store.aggregateMode) {
+                if (aggregatePeople.isEmpty()) return buildEmptyRow("没有符合搜索或筛选条件的合计明细");
+                return buildAggregatePersonRow(aggregatePeople.get(position));
+            }
             if (detailList.isEmpty()) return buildEmptyRow("没有符合搜索或筛选条件的明细");
             return buildDetailRow(detailList.get(position));
         }
@@ -1357,12 +1633,12 @@ public class MainActivity extends Activity {
             onCard.setOrientation(LinearLayout.VERTICAL);
             onCard.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16));
             onCard.setBackground(Ui.roundRect(this, Ui.CARD, 16, 0, 0));
-            onCard.addView(Ui.tv(this, "还没有礼金账簿", 18f, Ui.TEXT, true));
-            TextView od = Ui.tv(this, "App 不再内置默认账簿。可以在这里手动创建账簿并自定义名称，再到「账簿」页右上角「导入」本地 xlsx 表格或图片识别导入数据。", 12.5f, Ui.SECONDARY, false);
+            onCard.addView(Ui.tv(this, "还没有礼金账本", 18f, Ui.TEXT, true));
+            TextView od = Ui.tv(this, "App 不再内置默认账本。可以在这里手动创建账本并自定义名称，再到「账本」页右上角「导入」本地 xlsx 表格或图片识别导入数据。", 12.5f, Ui.SECONDARY, false);
             od.setLineSpacing(Ui.dp(this, 3), 1f);
             od.setPadding(0, Ui.dp(this, 7), 0, Ui.dp(this, 12));
             onCard.addView(od);
-            TextView create = primaryButton("＋ 创建账簿", Ui.BLUE);
+            TextView create = primaryButton("＋ 创建账本", Ui.BLUE);
             create.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { createLedgerDialog(null); } });
             onCard.addView(create, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44)));
             TextView imp = Ui.tv(this, "导入本地 xlsx 为新账本", 14.5f, Ui.BLUE, true);
@@ -1461,6 +1737,50 @@ public class MainActivity extends Activity {
                 addMineCard(card, 4, 4);
             }
 
+            // 合计账本 switch right below 切换账本
+            LinearLayout aggWrap = new LinearLayout(this);
+            aggWrap.setOrientation(LinearLayout.HORIZONTAL);
+            aggWrap.setGravity(Gravity.CENTER_VERTICAL);
+            aggWrap.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14));
+            aggWrap.setBackground(Ui.roundRect(this, store.aggregateMode ? 0xFFF4F8FF : Ui.CARD, 14,
+                    store.aggregateMode ? 0x33007AFF : 0, store.aggregateMode ? 0.8f : 0));
+            LinearLayout aggLeft = new LinearLayout(this);
+            aggLeft.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout aggTitleRow = new LinearLayout(this);
+            aggTitleRow.setOrientation(LinearLayout.HORIZONTAL);
+            aggTitleRow.setGravity(Gravity.CENTER_VERTICAL);
+            TextView aggTitle = Ui.tv(this, "使用合计账本", 15.5f, Ui.TEXT, true);
+            aggTitleRow.addView(aggTitle);
+            if (store.aggregateMode) {
+                TextView onPill = Ui.tv(this, "使用中", 10.5f, Ui.BLUE, true);
+                onPill.setPadding(Ui.dp(this, 8), Ui.dp(this, 3), Ui.dp(this, 8), Ui.dp(this, 3));
+                onPill.setBackground(Ui.roundRect(this, 0xFFEAF3FF, 20, 0, 0));
+                LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                plp.leftMargin = Ui.dp(this, 8);
+                aggTitleRow.addView(onPill, plp);
+            }
+            aggLeft.addView(aggTitleRow, Ui.lpMatchWrap());
+            TextView aggSub = Ui.tv(this,
+                    "开启后，「账本 → 礼金账本」汇总显示全部 " + store.ledgers.size()
+                            + " 个账本的礼金明细；点击人名可按来源账本查看礼金、备注、原页照片与回礼记录。此模式下仅按姓氏筛选。",
+                    11.5f, Ui.SECONDARY, false);
+            aggSub.setLineSpacing(Ui.dp(this, 2), 1f);
+            aggSub.setPadding(0, Ui.dp(this, 5), 0, 0);
+            aggLeft.addView(aggSub);
+            aggWrap.addView(aggLeft, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            final IosSwitch aggSwitch = new IosSwitch(this);
+            aggSwitch.setChecked(store.aggregateMode);
+            aggSwitch.setOnCheckedChangeListener(new IosSwitch.OnCheckedChangeListener() {
+                @Override public void onCheckedChanged(boolean checked) { setAggregateMode(checked); }
+            });
+            LinearLayout.LayoutParams aslp = new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 29));
+            aslp.leftMargin = Ui.dp(this, 8);
+            aggWrap.addView(aggSwitch, aslp);
+            aggWrap.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { setAggregateMode(!store.aggregateMode); }
+            });
+            addMineCard(aggWrap, 6, 4);
+
             TextView importNew = Ui.tv(this, "＋ 导入本地 xlsx 为新账本", 15f, Ui.BLUE, true);
             importNew.setGravity(Gravity.CENTER);
             importNew.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
@@ -1471,7 +1791,7 @@ public class MainActivity extends Activity {
 
         // create ledger button (when a ledger already exists; empty state has its own card above)
         if (hasLedger) {
-            TextView createBtn = Ui.tv(this, "＋ 创建账簿（可自定义名称）", 14.5f, Ui.BLUE, true);
+            TextView createBtn = Ui.tv(this, "＋ 创建账本（可自定义名称）", 14.5f, Ui.BLUE, true);
             createBtn.setGravity(Gravity.CENTER);
             createBtn.setPadding(0, Ui.dp(this, 11), 0, Ui.dp(this, 11));
             createBtn.setBackground(Ui.ripple(this, Ui.roundRect(this, 0xFFFFFFFF, 12, 0x22007AFF, 0.6f), 0x22007AFF));
@@ -1505,7 +1825,7 @@ public class MainActivity extends Activity {
         TextView go = Ui.tv(this, "查看 / 修改 ›", 13f, Ui.BLUE, true);
         rr1.addView(go);
         retCard.addView(rr1, Ui.lpMatchWrap());
-        TextView rmeta = Ui.tv(this, "共记录 " + rc + " 笔 · 回礼合计 " + Ui.totalMoney(rsum, store.privacyMode) + "\n回礼是不依赖任何礼金账簿的独立总账，所有回礼都记在这里；可多次回礼，每次单独记录时间与金额。", 12.5f, Ui.SECONDARY, false);
+        TextView rmeta = Ui.tv(this, "共记录 " + rc + " 笔 · 回礼合计 " + Ui.totalMoney(rsum, store.privacyMode) + "\n回礼是不依赖任何礼金账本的独立总账，所有回礼都记在这里；可多次回礼，每次单独记录时间与金额。", 12.5f, Ui.SECONDARY, false);
         rmeta.setLineSpacing(Ui.dp(this, 3), 1f);
         rmeta.setPadding(0, Ui.dp(this, 7), 0, 0);
         retCard.addView(rmeta);
@@ -1533,7 +1853,7 @@ public class MainActivity extends Activity {
             });
         }
         addMineSection("关于");
-        addMineAction("关于人亲礼簿", "版本 2.4.0", Ui.BLUE, new View.OnClickListener() {
+        addMineAction("关于人亲礼簿", "版本 " + BuildConfig.VERSION_NAME, Ui.BLUE, new View.OnClickListener() {
             @Override public void onClick(View v) { about(); }
         });
 
@@ -1574,16 +1894,43 @@ public class MainActivity extends Activity {
     }
 
     private void createLedgerDialog(final Runnable after) {
-        Ui.showInputDialog(this, "创建账簿", "输入账簿名称，创建后可随时在「我的」重命名。", "我的账簿", "账簿名称",
+        Ui.showInputDialog(this, "创建账本", "输入账本名称，创建后可随时在「我的」重命名。", "我的账本", "账本名称",
                 InputType.TYPE_CLASS_TEXT, "创建", new Ui.OnInput() {
                     @Override public void onInput(String text, android.app.Dialog dialog) {
                         AppStore.Ledger l = store.createLedger(text);
+                        if (store.aggregateMode) store.setAggregateMode(false);
                         resetLedgerViewState();
                         refreshAll();
-                        Toast.makeText(MainActivity.this, "已创建账簿「" + l.docName + "」", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(MainActivity.this, "已创建账本「" + l.docName + "」", Toast.LENGTH_SHORT).show();
                         if (after != null) after.run();
                     }
                 });
+    }
+
+    private void setAggregateMode(boolean on) {
+        if (on && !store.hasLedger()) {
+            Toast.makeText(this, "请先导入或创建账本，再开启合计账本", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        store.setAggregateMode(on);
+        if (on) {
+            tab = 0;
+            editMode = false;
+            sortByPage = false;
+            filterPages.clear();
+        }
+        hideKeyboard();
+        final int y = mineScroll == null ? 0 : mineScroll.getScrollY();
+        refreshAll();
+        if (mineScroll != null) {
+            mineScroll.post(new Runnable() {
+                @Override public void run() {
+                    if (rootTab == 1) mineScroll.scrollTo(0, y);
+                }
+            });
+        }
+        Toast.makeText(this, on ? "合计账本已开启：汇总显示全部账本的礼金明细" : "合计账本已关闭：恢复显示当前账本",
+                Toast.LENGTH_SHORT).show();
     }
 
     private void setPrivacyMode(boolean on) {
@@ -1641,6 +1988,7 @@ public class MainActivity extends Activity {
 
     private void doSwitchLedger(String id) {
         if (store.switchLedger(id)) {
+            if (store.aggregateMode) store.setAggregateMode(false);
             resetLedgerViewState();
             hideKeyboard();
             showRootTab(0, true);
@@ -1649,7 +1997,7 @@ public class MainActivity extends Activity {
     }
 
     private void renameLedgerDialog(final AppStore.Ledger l) {
-        Ui.showInputDialog(this, "重命名账本", "修改账本名称，不会改变账簿数据。", l.docName, "账本名称",
+        Ui.showInputDialog(this, "重命名账本", "修改账本名称，不会改变账本数据。", l.docName, "账本名称",
                 InputType.TYPE_CLASS_TEXT, "保存", new Ui.OnInput() {
                     @Override public void onInput(String text, android.app.Dialog dialog) {
                         if (store.renameLedger(l.id, text)) {
@@ -1661,7 +2009,7 @@ public class MainActivity extends Activity {
     }
 
     private void confirmDeleteLedger(final AppStore.Ledger l) {
-        Ui.showAlert(this, "删除账本？", "将删除「" + l.docName + "」及其中的明细、确认状态与绑定照片，且不能恢复。\n回礼账本独立保存，不受影响。" + (store.ledgers.size() <= 1 ? "\n这是最后一个账簿，删除后将回到「还没有账簿」状态。" : ""), "删除", "取消",
+        Ui.showAlert(this, "删除账本？", "将删除「" + l.docName + "」及其中的明细、确认状态与绑定照片，且不能恢复。\n回礼账本独立保存，不受影响。" + (store.ledgers.size() <= 1 ? "\n这是最后一个账本，删除后将回到「还没有账本」状态。" : ""), "删除", "取消",
                 new Ui.OnAction() {
                     @Override public void run() {
                         boolean wasActive = l.id.equals(store.activeId);
@@ -1675,6 +2023,13 @@ public class MainActivity extends Activity {
     }
 
     // ======================= Actions / dialogs =======================
+
+    private void openAggregateDetail(String name) {
+        Intent it = new Intent(this, DetailActivity.class);
+        it.putExtra("aggregate", true);
+        it.putExtra("personName", name);
+        startActivity(it);
+    }
 
     private void openDetail(String id) {
         Intent it = new Intent(this, DetailActivity.class);
@@ -1695,6 +2050,10 @@ public class MainActivity extends Activity {
     }
 
     private void renameDoc() {
+        if (store.aggregateMode) {
+            Toast.makeText(this, "合计账本模式汇总全部账本；请关闭合计账本后再重命名单个账本", Toast.LENGTH_SHORT).show();
+            return;
+        }
         Ui.showInputDialog(this, "重命名账本", "显示在首页，并写入导出 xlsx 的说明信息。", store.docName, "账本名称",
                 InputType.TYPE_CLASS_TEXT, "保存", new Ui.OnInput() {
                     @Override public void onInput(String text, android.app.Dialog dialog) {
@@ -1748,7 +2107,7 @@ public class MainActivity extends Activity {
 
     private void moreSheet() {
         if (!store.hasLedger()) {
-            Ui.showActionSheet(this, "人亲礼簿", "还没有账簿 · 请先导入或到「我的」创建", new String[]{"导入本地表格（xlsx）", "图片识别导入", "关于人亲礼簿"}, -1, -1, new Ui.OnSheetSelect() {
+            Ui.showActionSheet(this, "人亲礼簿", "还没有账本 · 请先导入或到「我的」创建", new String[]{"导入本地表格（xlsx）", "图片识别导入", "关于人亲礼簿"}, -1, -1, new Ui.OnSheetSelect() {
                 @Override public void onSelect(int index) {
                     if (index == 0) openImport();
                     else if (index == 1) startImageImportFlow();
@@ -1841,13 +2200,14 @@ public class MainActivity extends Activity {
     }
 
     private void about() {
-        Ui.showAlert(this, "人亲礼簿", "版本 2.4.0\n\n• 账簿页顶部可切换「礼金账簿 / 回礼账本」；回礼账本支持顶部搜索、右侧 A–Z 拼音首字母索引\n• 回礼备注可添加图片（相册 / 截图），仅保存在本机，可点击查看大图、更换或移除\n• 不再内置默认账簿：数据需手动导入，首次启动为空，可在「我的」创建账簿并自定义名称\n• 导入菜单：账簿页右上角「导入」→ 本地表格（xlsx）/ 图片识别 / 批量绑定照片\n• 批量绑定照片：先导入带「账本页码」的 xlsx，再多选 48 张照片或选 ZIP（文件名含 p01、p02… 自动匹配；未含页码按文件名顺序补齐），一次性写入本机并绑定到各页\n• 图片识别：按账簿顺序绑定照片（第 1 张 P1、第 2 张 P2…），页内姓名、礼金、备注、原表列号与该页照片绑定；每页录入确认后默认待确认（黄色）\n• 回礼为全局独立总账：不计入、不绑定任何礼金账簿，可多次回礼并记录时间与金额\n• 统计明细：礼金按账簿查看；回礼可按年份、月份多选（如 6/7/8 月）与年度统计；重点日期（本月 / 上月 / 上上月 / 年度）表格在页面最下方\n• 隐私模式移至「我的」页面最底部，开启后隐藏礼金与回礼的所有合计金额\n• 账簿与人物详情页均可编辑姓名、金额、备注；同名搜索、A–Z 滑动索引、按姓氏/页码筛选排序\n• 一键确认 / 恢复确认：仅修改确认状态，不影响其他数据\n• 所有数据与照片仅保存在本机，App 不内置任何照片、不上传网络\n\n图标：记事本 + 圆圈 ¥", "好", null, null);
+        Ui.showAlert(this, "人亲礼簿", "版本 " + BuildConfig.VERSION_NAME
+                + "\n\n• 新增「使用合计账本」：在「我的 → 切换账本」下方开启后，「账本 → 礼金账本」汇总显示全部账本的礼金明细，仅按姓氏筛选，无按页码筛选\n• 合计模式点击人名进入详情：按来源账本分别显示礼金、该账本备注、账本名灰色标记、账本原页照片、pXX 与原表第几列\n• 人物详情页底部恢复回礼记录区（普通模式与合计模式均显示）：展示回礼次数、时间、金额，可直接添加；记录写入独立回礼账本，并同步「我的 → 回礼记录」与回礼统计\n• 账本页顶部可切换「礼金账本 / 回礼账本」；回礼账本支持顶部搜索、右侧 A–Z 拼音首字母索引\n• 回礼备注可添加图片（相册 / 截图），仅保存在本机，可点击查看大图、更换或移除\n• 不再内置默认账本：数据需手动导入，首次启动为空，可在「我的」创建账本并自定义名称\n• 导入菜单：账本页右上角「导入」→ 本地表格（xlsx）/ 图片识别 / 批量绑定照片\n• 批量绑定照片：先导入带「账本页码」的 xlsx，再多选 48 张照片或选 ZIP（文件名含 p01、p02… 自动匹配；未含页码按文件名顺序补齐），一次性写入本机并绑定到各页\n• 图片识别：按账本顺序绑定照片（第 1 张 P1、第 2 张 P2…），页内姓名、礼金、备注、原表列号与该页照片绑定；每页录入确认后默认待确认（黄色）\n• 回礼为全局独立总账：不计入、不绑定任何礼金账本，可多次回礼并记录时间与金额\n• 统计明细：礼金按账本查看；回礼可按年份、月份多选（如 6/7/8 月）与年度统计；重点日期（本月 / 上月 / 上上月 / 年度）表格在页面最下方\n• 隐私模式移至「我的」页面最底部，开启后隐藏礼金与回礼的所有合计金额\n• 账本与人物详情页均可编辑姓名、金额、备注；同名搜索、A–Z 滑动索引、按姓氏/页码筛选排序\n• 一键确认 / 恢复确认：仅修改确认状态，不影响其他数据\n• 所有数据与照片仅保存在本机，App 不内置任何照片、不上传网络\n\n图标：记事本 + 圆圈 ¥", "好", null, null);
     }
 
     // ======================= Import / Export =======================
 
     private void showImportMenu() {
-        Ui.showActionSheet(this, "导入账簿", "选择导入方式", new String[]{"本地表格（xlsx）", "图片识别（逐页录入，绑定 P1、P2…）", "批量绑定照片（多选 / ZIP，按 pXX 自动绑定）"}, -1, -1, new Ui.OnSheetSelect() {
+        Ui.showActionSheet(this, "导入账本", "选择导入方式", new String[]{"本地表格（xlsx）", "图片识别（逐页录入，绑定 P1、P2…）", "批量绑定照片（多选 / ZIP，按 pXX 自动绑定）"}, -1, -1, new Ui.OnSheetSelect() {
             @Override public void onSelect(int index) {
                 if (index == 0) openImport();
                 else if (index == 1) startImageImportFlow();
@@ -1856,7 +2216,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** 图片识别导入：没有账簿时先引导创建并命名，再选照片；照片自动绑定到当前账簿的下一页码并进入本页数据确认页。 */
+    /** 图片识别导入：没有账本时先引导创建并命名，再选照片；照片自动绑定到当前账本的下一页码并进入本页数据确认页。 */
     private void startImageImportFlow() {
         if (!store.hasLedger()) {
             createLedgerDialog(new Runnable() {
@@ -1871,7 +2231,7 @@ public class MainActivity extends Activity {
         if (!store.hasLedger()) return;
         String next = store.nextPageForLedger(store.activeId);
         Ui.showAlert(this, "图片识别 · 将绑定为 " + next.toUpperCase(Locale.ROOT),
-                "请选择或拍摄「" + store.docName + "」的第 " + LedgerData.pageNumber(next) + " 张账簿页照片。\n\n照片会自动保存并绑定为 " + next.toUpperCase(Locale.ROOT) + "；随后在确认页填写/核对该页的姓名、礼金、备注与原表第几列，保存后本页所有明细都绑定这张照片。\n\n后续照片依次绑定 " + String.format(Locale.ROOT, "p%02d", LedgerData.pageNumber(next) + 1) + "…",
+                "请选择或拍摄「" + store.docName + "」的第 " + LedgerData.pageNumber(next) + " 张账本页照片。\n\n照片会自动保存并绑定为 " + next.toUpperCase(Locale.ROOT) + "；随后在确认页填写/核对该页的姓名、礼金、备注与原表第几列，保存后本页所有明细都绑定这张照片。\n\n后续照片依次绑定 " + String.format(Locale.ROOT, "p%02d", LedgerData.pageNumber(next) + 1) + "…",
                 "选择照片", "取消", new Ui.OnAction() {
                     @Override public void run() { pickImage(); }
                 });
@@ -1900,10 +2260,10 @@ public class MainActivity extends Activity {
 
     private void startBatchBindFlow() {
         if (!store.hasLedger()) {
-            Ui.showAlert(this, "请先导入本地表格", "批量绑定照片需要先有带「账本页码」（p01、p02…）的 xlsx 明细。\n\n请先在「导入 → 本地表格（xlsx）」导入账簿，再回来批量绑定照片。", "好", null, null);
+            Ui.showAlert(this, "请先导入本地表格", "批量绑定照片需要先有带「账本页码」（p01、p02…）的 xlsx 明细。\n\n请先在「导入 → 本地表格（xlsx）」导入账本，再回来批量绑定照片。", "好", null, null);
             return;
         }
-        Ui.showActionSheet(this, "批量绑定照片", "账簿「" + store.docName + "」· 建议先导入带页码的 xlsx，再一次选完全部照片",
+        Ui.showActionSheet(this, "批量绑定照片", "账本「" + store.docName + "」· 建议先导入带页码的 xlsx，再一次选完全部照片",
                 new String[]{"多选照片（按文件名 pXX 自动匹配）", "选择照片 ZIP 包（文件名含 pXX）"}, -1, -1, new Ui.OnSheetSelect() {
                     @Override public void onSelect(int index) {
                         if (index == 0) pickPhotos();
@@ -2001,7 +2361,7 @@ public class MainActivity extends Activity {
             return;
         }
         StringBuilder sb = new StringBuilder();
-        sb.append("将把 ").append(items.size()).append(" 张照片写入本机并绑定到账簿「").append(store.docName).append("」：\n\n");
+        sb.append("将把 ").append(items.size()).append(" 张照片写入本机并绑定到账本「").append(store.docName).append("」：\n\n");
         int shown = 0;
         for (BindPhotoItem it : items) {
             if (shown >= 6) break;

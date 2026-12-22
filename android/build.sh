@@ -9,10 +9,15 @@ JAVAC="$JDK/bin/javac"
 JAVA="$JDK/bin/java"
 KEYTOOL="$JDK/bin/keytool"
 BUILD="$ROOT/build"
-OUT="$ROOT/../人亲礼簿-v2.4.0.apk"
+VERSION_NAME="${VERSION_NAME:-2.5.1}"
+VERSION_CODE="${VERSION_CODE:-10}"
+OUT="${OUT_APK:-$ROOT/../人亲礼簿-v${VERSION_NAME}.apk}"
 
 rm -rf "$BUILD"
 mkdir -p "$BUILD/res" "$BUILD/gen" "$BUILD/classes" "$BUILD/dex"
+sed -e "s/android:versionCode=\"[0-9]*\"/android:versionCode=\"$VERSION_CODE\"/" \
+    -e "s/android:versionName=\"[^\"]*\"/android:versionName=\"$VERSION_NAME\"/" \
+    "$ROOT/AndroidManifest.xml" > "$BUILD/AndroidManifest.xml"
 
 echo "[1/6] aapt2 compile resources"
 "$BT/aapt2" compile --dir "$ROOT/res" -o "$BUILD/res.zip"
@@ -20,12 +25,20 @@ echo "[1/6] aapt2 compile resources"
 echo "[2/6] aapt2 link + generate R.java"
 "$BT/aapt2" link -o "$BUILD/unsigned.apk" \
   -I "$PLATFORM" \
-  --manifest "$ROOT/AndroidManifest.xml" \
+  --manifest "$BUILD/AndroidManifest.xml" \
   --java "$BUILD/gen" \
   --min-sdk-version 26 --target-sdk-version 34 \
-  --version-code 7 --version-name 2.4.0 \
+  --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
   --auto-add-overlay \
   "$BUILD/res.zip"
+
+mkdir -p "$BUILD/gen/com/renqin/libu"
+cat > "$BUILD/gen/com/renqin/libu/BuildConfig.java" <<EOF
+package com.renqin.libu;
+public final class BuildConfig {
+    public static final String VERSION_NAME = "$VERSION_NAME";
+}
+EOF
 
 echo "[3/6] javac compile"
 SOURCES=$(find "$ROOT/java" "$BUILD/gen" -name '*.java' | tr '\n' ' ')

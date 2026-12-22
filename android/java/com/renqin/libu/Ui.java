@@ -633,12 +633,19 @@ public class Ui {
     public static Dialog showFilterDialog(final Activity a, List<String> allSurnames, List<String> allPages,
                                           Collection<String> initialSurnames, Collection<String> initialPages,
                                           final OnFilterApply cb) {
+        return showFilterDialog(a, allSurnames, allPages, initialSurnames, initialPages, true, cb);
+    }
+
+    /** 合计账本 mode uses allowPages=false: only surname filtering is offered. */
+    public static Dialog showFilterDialog(final Activity a, List<String> allSurnames, List<String> allPages,
+                                          Collection<String> initialSurnames, Collection<String> initialPages,
+                                          final boolean allowPages, final OnFilterApply cb) {
         final Dialog d = new Dialog(a);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         final Set<String> selS = new LinkedHashSet<>();
         final Set<String> selP = new LinkedHashSet<>();
         if (initialSurnames != null) selS.addAll(initialSurnames);
-        if (initialPages != null) selP.addAll(initialPages);
+        if (allowPages && initialPages != null) selP.addAll(initialPages);
 
         LinearLayout root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -648,7 +655,9 @@ public class Ui {
         TextView title = tv(a, "筛选显示", 18f, TEXT, true);
         title.setGravity(Gravity.CENTER);
         root.addView(title);
-        TextView sub = tv(a, "可多选姓氏和页码；同时选择时只显示同时满足的记录。不选表示不限。", 12f, SECONDARY, false);
+        TextView sub = tv(a, allowPages
+                ? "可多选姓氏和页码；同时选择时只显示同时满足的记录。不选表示不限。"
+                : "合计账本模式仅按姓氏筛选（可多选）；不选表示不限。", 12f, SECONDARY, false);
         sub.setGravity(Gravity.CENTER);
         sub.setPadding(dp(a, 2), dp(a, 4), dp(a, 2), dp(a, 8));
         root.addView(sub);
@@ -664,17 +673,19 @@ public class Ui {
         final List<TextView> sChips = new ArrayList<>();
         addChipGrid(a, body, allSurnames, 4, selS, sChips, false);
 
-        final TextView tvPCount = tv(a, "按页码（可多选）", 13.5f, TEXT, true);
-        tvPCount.setPadding(0, dp(a, 14), 0, dp(a, 6));
-        body.addView(tvPCount);
+        final TextView tvPCount = allowPages ? tv(a, "按页码（可多选）", 13.5f, TEXT, true) : null;
         final List<TextView> pChips = new ArrayList<>();
-        addChipGrid(a, body, allPages, 6, selP, pChips, true);
+        if (allowPages) {
+            tvPCount.setPadding(0, dp(a, 14), 0, dp(a, 6));
+            body.addView(tvPCount);
+            addChipGrid(a, body, allPages, 6, selP, pChips, true);
+        }
 
         sv.addView(body);
         LinearLayout.LayoutParams svlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         root.addView(sv, svlp);
 
-        TextView hint = tv(a, "已选 0 个姓氏 · 0 个页码", 11.5f, TERTIARY, false);
+        TextView hint = tv(a, allowPages ? "已选 0 个姓氏 · 0 个页码" : "已选 0 个姓氏", 11.5f, TERTIARY, false);
         hint.setPadding(0, dp(a, 6), 0, dp(a, 4));
         root.addView(hint);
 
@@ -704,10 +715,16 @@ public class Ui {
         // wire clicks via local helper interface emulation
         final Runnable updateTexts = new Runnable() {
             @Override public void run() {
-                tvSCount.setText("按姓氏（可多选）· 已选 " + selS.size());
-                tvPCount.setText("按页码（可多选）· 已选 " + selP.size());
-                hint.setText("已选 " + selS.size() + " 个姓氏 · " + selP.size() + " 个页码；不选表示不限");
-                apply.setText(selS.isEmpty() && selP.isEmpty() ? "应用" : "应用 (" + (selS.size() + selP.size()) + ")");
+                if (allowPages) {
+                    tvSCount.setText("按姓氏（可多选）· 已选 " + selS.size());
+                    tvPCount.setText("按页码（可多选）· 已选 " + selP.size());
+                    hint.setText("已选 " + selS.size() + " 个姓氏 · " + selP.size() + " 个页码；不选表示不限");
+                    apply.setText(selS.isEmpty() && selP.isEmpty() ? "应用" : "应用 (" + (selS.size() + selP.size()) + ")");
+                } else {
+                    tvSCount.setText("按姓氏（可多选）· 已选 " + selS.size());
+                    hint.setText("已选 " + selS.size() + " 个姓氏；不选表示不限");
+                    apply.setText(selS.isEmpty() ? "应用" : "应用 (" + selS.size() + ")");
+                }
             }
         };
         for (int i = 0; i < sChips.size(); i++) {
@@ -1006,7 +1023,7 @@ public class Ui {
         TextView title = tv(a, editing ? "修改回礼记录" : "添加回礼记录", 18f, TEXT, true);
         title.setGravity(Gravity.CENTER);
         box.addView(title);
-        TextView sub = tv(a, "独立回礼账本 · 不计入任何礼金账簿", 12.5f, SECONDARY, false);
+        TextView sub = tv(a, "独立回礼账本 · 不计入任何礼金账本", 12.5f, SECONDARY, false);
         sub.setGravity(Gravity.CENTER);
         sub.setPadding(0, dp(a, 4), 0, dp(a, 6));
         box.addView(sub);

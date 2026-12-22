@@ -1,11 +1,13 @@
 package com.renqin.libu;
 
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
 import android.media.ExifInterface;
 import android.net.Uri;
+import android.provider.MediaStore;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -18,6 +20,24 @@ public class PhotoStore {
     private static final int MAX_EDGE = 2200;
     private static final int MAX_RETURN_EDGE = 1800;
     private static final int MAX_BYTES = 40 * 1024 * 1024;
+
+    /** Direct gallery/album picker for local images; the picker grants temporary read access, no storage permission needed. */
+    public static Intent galleryImagePickIntent() {
+        Intent pick = new Intent(Intent.ACTION_PICK);
+        pick.setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*");
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        pick.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+        return pick;
+    }
+
+    /** Fallback when no gallery app handles ACTION_PICK. */
+    public static Intent fallbackImagePickIntent() {
+        Intent get = new Intent(Intent.ACTION_GET_CONTENT);
+        get.addCategory(Intent.CATEGORY_OPENABLE);
+        get.setType("image/*");
+        get.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        return Intent.createChooser(get, "从图库选择图片");
+    }
 
     public static byte[] readBytes(InputStream in) {
         if (in == null) return null;

@@ -69,7 +69,7 @@ public class ImageImportActivity extends Activity {
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 4));
-        TextView back = Ui.tv(this, "‹ 账簿", 16f, Ui.BLUE, false);
+        TextView back = Ui.tv(this, "‹ 账本", 16f, Ui.BLUE, false);
         back.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
         back.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { finish(); } });
         top.addView(back);
@@ -85,7 +85,7 @@ public class ImageImportActivity extends Activity {
         head.setPadding(Ui.dp(this, 18), Ui.dp(this, 2), Ui.dp(this, 18), Ui.dp(this, 6));
         TextView title = Ui.tv(this, "图片识别 · " + page.toUpperCase(Locale.ROOT), 28f, Ui.TEXT, true);
         head.addView(title);
-        TextView sub = Ui.tv(this, "账簿「" + lg.docName + "」· 本页照片已自动绑定为 " + page.toUpperCase(Locale.ROOT), 13f, Ui.SECONDARY, false);
+        TextView sub = Ui.tv(this, "账本「" + lg.docName + "」· 本页照片已自动绑定为 " + page.toUpperCase(Locale.ROOT), 13f, Ui.SECONDARY, false);
         sub.setPadding(0, Ui.dp(this, 4), 0, 0);
         head.addView(sub);
         root.addView(head, Ui.lpMatchWrap());
@@ -183,7 +183,7 @@ public class ImageImportActivity extends Activity {
         save.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { saveRows(); } });
         root.addView(save, cardLp(4, 12));
 
-        TextView foot = Ui.tv(this, "所有明细保存到「" + lg.docName + "」账簿，并自动归入 " + page.toUpperCase(Locale.ROOT) + " 页核对；默认状态为待确认（黄色）。", 12f, Ui.TERTIARY, false);
+        TextView foot = Ui.tv(this, "所有明细保存到「" + lg.docName + "」账本，并自动归入 " + page.toUpperCase(Locale.ROOT) + " 页核对；默认状态为待确认（黄色）。", 12f, Ui.TERTIARY, false);
         foot.setGravity(Gravity.CENTER);
         foot.setLineSpacing(Ui.dp(this, 3), 1f);
         foot.setPadding(Ui.dp(this, 20), 0, Ui.dp(this, 20), 0);

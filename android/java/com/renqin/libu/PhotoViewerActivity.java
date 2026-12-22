@@ -87,7 +87,7 @@ public class PhotoViewerActivity extends Activity {
 
     private void showMissing(FrameLayout root, String page) {
         boolean returnPhoto = "回礼备注图片".equals(page);
-        TextView tv = Ui.tv(this, returnPhoto ? "此回礼记录暂无备注图片" : "此页暂无照片\n（可在账簿页右上角「导入 → 图片识别」为该账簿添加照片）", 15f, 0xFFAEAEB2, false);
+        TextView tv = Ui.tv(this, returnPhoto ? "此回礼记录暂无备注图片" : "此页暂无照片\n（可在账本页右上角「导入 → 图片识别」为该账本添加照片）", 15f, 0xFFAEAEB2, false);
         tv.setGravity(Gravity.CENTER);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         lp.setMargins(Ui.dp(this, 24), 0, Ui.dp(this, 24), 0);

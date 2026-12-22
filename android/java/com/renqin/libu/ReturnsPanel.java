@@ -39,7 +39,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Standalone return-gift ledger panel used both inside the 账簿 tab (embedded)
+ * Standalone return-gift ledger panel used both inside the 账本 tab (embedded)
  * and as the 我的 → 回礼记录 page (standalone). Supports top search, right-edge
  * pinyin initial index and locally stored note screenshots.
  */
@@ -163,12 +163,12 @@ public class ReturnsPanel extends LinearLayout {
             TextView title = Ui.tv(activity, "回礼账本", 30f, Ui.TEXT, true);
             title.setLetterSpacing(-0.02f);
             head.addView(title);
-            TextView sub = Ui.tv(activity, "独立总账 · 所有回礼都记录在这里，不计入任何礼金账簿", 12.5f, Ui.SECONDARY, false);
+            TextView sub = Ui.tv(activity, "独立总账 · 所有回礼都记录在这里，不计入任何礼金账本", 12.5f, Ui.SECONDARY, false);
             sub.setPadding(0, Ui.dp(activity, 4), 0, 0);
             head.addView(sub);
             addView(head, Ui.lpMatchWrap());
         } else {
-            TextView sub = Ui.tv(activity, "独立总账 · 所有回礼都记录在这里，不计入任何礼金账簿", 12f, Ui.SECONDARY, false);
+            TextView sub = Ui.tv(activity, "独立总账 · 所有回礼都记录在这里，不计入任何礼金账本", 12f, Ui.SECONDARY, false);
             sub.setPadding(Ui.dp(activity, 18), 0, Ui.dp(activity, 18), Ui.dp(activity, 4));
             addView(sub, Ui.lpMatchWrap());
         }
@@ -556,7 +556,7 @@ public class ReturnsPanel extends LinearLayout {
             }
         }
 
-        TextView tip = Ui.tv(activity, "回礼是独立账本：无论导入多少个礼金账簿，这里都是同一份总账；\n礼金账簿只统计礼金，不计入回礼。备注图片仅保存在本机。", 11.5f, Ui.TERTIARY, false);
+        TextView tip = Ui.tv(activity, "回礼是独立账本：无论导入多少个礼金账本，这里都是同一份总账；\n礼金账本只统计礼金，不计入回礼。备注图片仅保存在本机。", 11.5f, Ui.TERTIARY, false);
         tip.setGravity(Gravity.CENTER);
         tip.setLineSpacing(Ui.dp(activity, 3), 1f);
         tip.setPadding(Ui.dp(activity, 8), Ui.dp(activity, 12), Ui.dp(activity, 8), Ui.dp(activity, 8));
@@ -742,14 +742,15 @@ public class ReturnsPanel extends LinearLayout {
 
     private void launchReturnPhotoPicker(Ui.ReturnPhotoSlot slot) {
         pendingPhotoSlot = slot;
-        Intent it = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        it.addCategory(Intent.CATEGORY_OPENABLE);
-        it.setType("image/*");
         try {
-            activity.startActivityForResult(it, REQ_RETURN_PHOTO);
-        } catch (Exception e) {
-            pendingPhotoSlot = null;
-            Ui.showAlert(activity, "无法打开图片选择器", "请从相册 / 文件中选择 JPG、PNG 或截图。\n" + e.getMessage(), "好", null, null);
+            activity.startActivityForResult(PhotoStore.galleryImagePickIntent(), REQ_RETURN_PHOTO);
+        } catch (Exception e1) {
+            try {
+                activity.startActivityForResult(PhotoStore.fallbackImagePickIntent(), REQ_RETURN_PHOTO);
+            } catch (Exception e2) {
+                pendingPhotoSlot = null;
+                Ui.showAlert(activity, "无法打开图库", "请确认设备已安装相册 / 图库应用。\n" + e2.getMessage(), "好", null, null);
+            }
         }
     }
 

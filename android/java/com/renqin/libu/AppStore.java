@@ -39,6 +39,21 @@ public class AppStore {
         public Map<String, Boolean> status = new HashMap<>();
     }
 
+    /** One detail row together with the ledger it belongs to (used by 合计账本 mode). */
+    public static class AggregateEntry {
+        public String ledgerId = "";
+        public String ledgerName = "";
+        public Ledger ledger;
+        public LedgerData.Detail detail;
+
+        public AggregateEntry(String ledgerId, String ledgerName, Ledger ledger, LedgerData.Detail detail) {
+            this.ledgerId = ledgerId == null ? "" : ledgerId;
+            this.ledgerName = ledgerName == null ? "" : ledgerName;
+            this.ledger = ledger;
+            this.detail = detail;
+        }
+    }
+
     private final Context ctx;
     public List<Ledger> ledgers = new ArrayList<>();
     public String activeId = "";
@@ -49,6 +64,8 @@ public class AppStore {
     public List<ReturnRecord> returns = new ArrayList<>();
     /** Privacy mode: hide all aggregate totals across the app (persisted). */
     public boolean privacyMode = false;
+    /** 合计账本 mode: show all gift details from every ledger together (persisted). */
+    public boolean aggregateMode = false;
 
     public static synchronized AppStore get(Context context) {
         if (INSTANCE == null) INSTANCE = new AppStore(context.getApplicationContext());
@@ -65,6 +82,7 @@ public class AppStore {
                 String s = readAll(new FileInputStream(f));
                 JSONObject o = new JSONObject(s);
                 privacyMode = o.optBoolean("privacyMode", false);
+                aggregateMode = o.optBoolean("aggregateMode", false);
                 boolean hasGlobalReturns = o.has("returns");
                 JSONArray rarr = o.optJSONArray("returns");
                 if (rarr != null) {
@@ -112,7 +130,7 @@ public class AppStore {
                     d.recompute();
                     Ledger l = new Ledger();
                     l.id = "ledger-" + System.currentTimeMillis();
-                    l.docName = o.optString("docName", "我的账簿");
+                    l.docName = o.optString("docName", "我的账本");
                     l.data = d;
                     readBoolMap(o.optJSONObject("status"), l.status);
                     resetPendingStatuses(l);
@@ -136,6 +154,7 @@ public class AppStore {
             returns.clear();
             setActive(null);
             privacyMode = false;
+            aggregateMode = false;
         }
         if (data == null) data = new LedgerData();
         if (migrated) save();
@@ -148,7 +167,7 @@ public class AppStore {
         JSONObject dobj = lo.optJSONObject("data");
         l.data = dobj == null ? new LedgerData() : LedgerData.fromJson(dobj.toString());
         l.data.recompute();
-        l.docName = lo.optString("docName", "我的账簿");
+        l.docName = lo.optString("docName", "我的账本");
         readBoolMap(lo.optJSONObject("status"), l.status);
         return l;
     }
@@ -318,6 +337,7 @@ public class AppStore {
             o.put("version", STATE_VERSION);
             o.put("statusVersion", STATUS_VERSION);
             o.put("privacyMode", privacyMode);
+            o.put("aggregateMode", aggregateMode);
             o.put("activeId", activeId == null ? "" : activeId);
             JSONArray arr = new JSONArray();
             for (Ledger l : ledgers) arr.put(ledgerJson(l));
@@ -359,7 +379,7 @@ public class AppStore {
     }
 
     private String uniqueLedgerName(String base) {
-        String b = base == null || base.trim().isEmpty() ? "我的账簿" : base.trim();
+        String b = base == null || base.trim().isEmpty() ? "我的账本" : base.trim();
         String candidate = b;
         int k = 2;
         while (true) {
@@ -374,7 +394,7 @@ public class AppStore {
     /** Creates an empty user-named gift ledger and switches to it. */
     public Ledger createLedger(String name) {
         String n = name == null ? "" : name.trim();
-        if (n.isEmpty()) n = "我的账簿";
+        if (n.isEmpty()) n = "我的账本";
         Ledger l = new Ledger();
         l.id = uniqueId("ledger-");
         l.docName = uniqueLedgerName(n);
@@ -419,6 +439,7 @@ public class AppStore {
         deletePhotoDir(target.id);
         if (ledgers.isEmpty()) {
             setActive(null);
+            aggregateMode = false;
         } else if (wasActive) {
             setActive(ledgers.get(0));
             ensureStatuses(ledgers.get(0));
@@ -481,6 +502,93 @@ public class AppStore {
     public void setConfirmed(String id, boolean confirmed) {
         status.put(id, confirmed);
         save();
+    }
+
+    /** Confirmation status of a detail row in a specific ledger (safe in 合计账本 mode). */
+    public boolean isConfirmedIn(String ledgerId, String detailId) {
+        Ledger l = findLedger(ledgerId);
+        if (l == null || l.status == null || detailId == null) return false;
+        Boolean b = l.status.get(detailId);
+        return b != null && b;
+    }
+
+    public void setConfirmedIn(String ledgerId, String detailId, boolean confirmed) {
+        Ledger l = findLedger(ledgerId);
+        if (l == null || detailId == null) return;
+        if (l.status == null) l.status = new HashMap<>();
+        l.status.put(detailId, confirmed);
+        if (l.id.equals(activeId)) status = l.status;
+        save();
+    }
+
+    public void setAggregateMode(boolean on) {
+        if (aggregateMode == on) return;
+        aggregateMode = on;
+        save();
+    }
+
+    /** All detail rows of all ledgers, in ledger order then record order. */
+    public List<AggregateEntry> getAllDetailEntries() {
+        List<AggregateEntry> out = new ArrayList<>();
+        for (Ledger l : ledgers) {
+            if (l == null || l.data == null) continue;
+            for (LedgerData.Detail d : l.data.details) {
+                if (d != null) out.add(new AggregateEntry(l.id, l.docName, l, d));
+            }
+        }
+        return out;
+    }
+
+    /** Every ledger row whose person name equals the given name (trimmed). */
+    public List<AggregateEntry> getDetailEntriesByName(String name) {
+        String key = name == null ? "" : name.trim();
+        List<AggregateEntry> out = new ArrayList<>();
+        if (key.isEmpty()) return out;
+        for (Ledger l : ledgers) {
+            if (l == null || l.data == null) continue;
+            for (LedgerData.Detail d : l.data.details) {
+                if (d != null && d.name != null && d.name.trim().equals(key)) {
+                    out.add(new AggregateEntry(l.id, l.docName, l, d));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Update one detail row in the ledger it belongs to. */
+    public boolean updateDetailIn(String ledgerId, String id, String newName, Double newAmount, String newNote, String newIssue) {
+        Ledger l = findLedger(ledgerId);
+        if (l == null || l.data == null) return false;
+        LedgerData dd = l.data;
+        LedgerData.Detail d = dd.findDetail(id);
+        if (d == null) return false;
+        String nn = newName == null ? "" : newName.trim();
+        if (nn.isEmpty()) return false;
+        if (newAmount != null && (newAmount < 0 || newAmount > 100000000d)) return false;
+        d.name = nn;
+        d.surname = LedgerData.guessSurname(nn);
+        d.amount = newAmount;
+        d.note = newNote == null ? "" : newNote.trim();
+        String is = newIssue == null ? "" : newIssue.trim();
+        d.pendingIssue = is;
+        if (!is.isEmpty()) {
+            d.uncertain = is;
+        } else if (d.uncertain != null && !d.uncertain.isEmpty()) {
+            d.uncertain = "";
+        }
+        for (LedgerData.PendingItem p : dd.pending) {
+            if ("detail".equals(p.type) && d.page.equals(p.page) && p.col != null && p.col == d.col) {
+                p.name = d.name;
+                p.amount = d.amount;
+                p.origNote = d.note;
+                p.issue = d.pendingIssue;
+                p.photo = d.photo;
+            }
+        }
+        dd.recompute();
+        if (l.id.equals(activeId)) data = dd;
+        save();
+        return true;
     }
 
     private static String issueOf(LedgerData.Detail d) {
@@ -591,6 +699,23 @@ public class AppStore {
 
     public List<ReturnRecord> getReturnRecords() {
         return new ArrayList<>(returns);
+    }
+
+    /** Return records belonging to a person (matched by trimmed name). */
+    public List<ReturnRecord> getReturnRecordsByName(String name) {
+        String key = name == null ? "" : name.trim();
+        List<ReturnRecord> out = new ArrayList<>();
+        if (key.isEmpty()) return out;
+        for (ReturnRecord r : returns) {
+            if (r != null && r.name != null && r.name.trim().equals(key)) out.add(r);
+        }
+        return out;
+    }
+
+    public double returnTotalForName(String name) {
+        double t = 0;
+        for (ReturnRecord r : getReturnRecordsByName(name)) if (r.amount != null) t += r.amount;
+        return LedgerData.round2(t);
     }
 
     public int returnRecordCount() { return returns.size(); }

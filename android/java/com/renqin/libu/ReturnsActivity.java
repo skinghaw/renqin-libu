@@ -5,7 +5,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.view.Window;
 
-/** Standalone return-gift ledger screen opened from 我的; shares the same panel as the 账簿 tab switch. */
+/** Standalone return-gift ledger screen opened from 我的; shares the same panel as the 账本 tab switch. */
 public class ReturnsActivity extends Activity {
     private ReturnsPanel panel;
 

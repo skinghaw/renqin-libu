@@ -932,7 +932,7 @@ public class XlsxIO {
         StringBuilder sb = sheetStart(new int[]{22, 100});
         rowTitle(sb, 1, "说明 · 独立回礼账本", 2);
         String[][] extra = {
-                {"说明", "本表为 App 的独立回礼账本，所有回礼都记录在这里，不属于任何礼金账簿。"},
+                {"说明", "本表为 App 的独立回礼账本，所有回礼都记录在这里，不属于任何礼金账本。"},
                 {"备注图片", "备注图片只保存在手机 App 私有目录，不上传网络，也不嵌入导出的 xlsx；「备注图片」列仅标记是否已添加。"},
                 {"记录笔数", String.valueOf(returns == null ? 0 : returns.size())}
         };

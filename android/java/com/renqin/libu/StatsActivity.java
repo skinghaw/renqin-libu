@@ -81,7 +81,7 @@ public class StatsActivity extends Activity {
         TextView title = Ui.tv(this, "统计明细", 32f, Ui.TEXT, true);
         title.setLetterSpacing(-0.02f);
         head.addView(title);
-        TextView sub = Ui.tv(this, "礼金按账簿汇总 · 回礼独立账本按日期统计", 13f, Ui.SECONDARY, false);
+        TextView sub = Ui.tv(this, "礼金按账本汇总 · 回礼独立账本按日期统计", 13f, Ui.SECONDARY, false);
         sub.setPadding(0, Ui.dp(this, 4), 0, 0);
         head.addView(sub);
         content.addView(head, Ui.lpMatchWrap());
@@ -129,19 +129,19 @@ public class StatsActivity extends Activity {
         allTotal = LedgerData.round2(allTotal);
 
         LinearLayout totalCard = card();
-        totalCard.addView(Ui.tv(this, "全部礼金账簿", 12.5f, Ui.SECONDARY, false));
+        totalCard.addView(Ui.tv(this, "全部礼金账本", 12.5f, Ui.SECONDARY, false));
         TextView big = Ui.tv(this, Ui.totalMoney(allTotal, store.privacyMode), 29f, Ui.TEXT, true);
         big.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
         totalCard.addView(big);
-        totalCard.addView(Ui.tv(this, "共 " + ledgers.size() + " 个账簿 · " + allDetails + " 条明细 · 已确认 " + allConfirmed + " · 待确认 " + allPending, 12.5f, Ui.SECONDARY, false));
+        totalCard.addView(Ui.tv(this, "共 " + ledgers.size() + " 个账本 · " + allDetails + " 条明细 · 已确认 " + allConfirmed + " · 待确认 " + allPending, 12.5f, Ui.SECONDARY, false));
         addCard(totalCard, 4, 8);
 
         if (ledgers.isEmpty()) {
             LinearLayout empty = card();
-            TextView t1 = Ui.tv(this, "还没有礼金账簿", 16f, Ui.TEXT, true);
+            TextView t1 = Ui.tv(this, "还没有礼金账本", 16f, Ui.TEXT, true);
             t1.setGravity(Gravity.CENTER);
             empty.addView(t1);
-            TextView t2 = Ui.tv(this, "可到「我的」手动创建账簿，或从「账簿」页右上角「导入」本地表格 / 图片识别。", 13f, Ui.SECONDARY, false);
+            TextView t2 = Ui.tv(this, "可到「我的」手动创建账本，或从「账本」页右上角「导入」本地表格 / 图片识别。", 13f, Ui.SECONDARY, false);
             t2.setGravity(Gravity.CENTER);
             t2.setPadding(0, Ui.dp(this, 8), 0, 0);
             empty.addView(t2);
@@ -190,7 +190,7 @@ public class StatsActivity extends Activity {
                     LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 6));
                     blp.topMargin = Ui.dp(this, 10);
                     c.addView(bar, blp);
-                    TextView p = Ui.tv(this, String.format(Locale.ROOT, "占全部账簿 %.1f%%", pct * 100), 11.5f, Ui.SECONDARY, false);
+                    TextView p = Ui.tv(this, String.format(Locale.ROOT, "占全部账本 %.1f%%", pct * 100), 11.5f, Ui.SECONDARY, false);
                     p.setPadding(0, Ui.dp(this, 5), 0, 0);
                     c.addView(p);
                 }
@@ -198,7 +198,7 @@ public class StatsActivity extends Activity {
             }
         }
 
-        TextView note = Ui.tv(this, "回礼保存在独立的「回礼账本」中，不计入以上任何礼金账簿；\n查看回礼请切换上方「回礼统计」。", 12f, Ui.TERTIARY, false);
+        TextView note = Ui.tv(this, "回礼保存在独立的「回礼账本」中，不计入以上任何礼金账本；\n查看回礼请切换上方「回礼统计」。", 12f, Ui.TERTIARY, false);
         note.setGravity(Gravity.CENTER);
         note.setLineSpacing(Ui.dp(this, 3), 1f);
         note.setPadding(Ui.dp(this, 20), Ui.dp(this, 10), Ui.dp(this, 20), Ui.dp(this, 10));
@@ -411,7 +411,7 @@ public class StatsActivity extends Activity {
         g2.addView(keyCard("年度", cy + " 年累计", yearAgg), keyLp(false));
         addCard(g2, 0, 6);
 
-        TextView tip = Ui.tv(this, "重点日期以今天（" + cy + " 年 " + cm + " 月）为基准；回礼为独立账本，与礼金账簿无关。", 12f, Ui.TERTIARY, false);
+        TextView tip = Ui.tv(this, "重点日期以今天（" + cy + " 年 " + cm + " 月）为基准；回礼为独立账本，与礼金账本无关。", 12f, Ui.TERTIARY, false);
         tip.setGravity(Gravity.CENTER);
         tip.setPadding(Ui.dp(this, 20), Ui.dp(this, 6), Ui.dp(this, 20), Ui.dp(this, 8));
         content.addView(tip, Ui.lpMatchWrap());
