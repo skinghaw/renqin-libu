@@ -9,8 +9,9 @@ JAVAC="$JDK/bin/javac"
 JAVA="$JDK/bin/java"
 KEYTOOL="$JDK/bin/keytool"
 BUILD="$ROOT/build"
-VERSION_NAME="${VERSION_NAME:-2.5.1}"
-VERSION_CODE="${VERSION_CODE:-10}"
+VERSION_NAME="${VERSION_NAME:-2.6.2}"
+VERSION_CODE="${VERSION_CODE:-13}"
+DEMO_LEDGER="${DEMO_LEDGER:-true}"
 OUT="${OUT_APK:-$ROOT/../人亲礼簿-v${VERSION_NAME}.apk}"
 
 rm -rf "$BUILD"
@@ -37,6 +38,7 @@ cat > "$BUILD/gen/com/renqin/libu/BuildConfig.java" <<EOF
 package com.renqin.libu;
 public final class BuildConfig {
     public static final String VERSION_NAME = "$VERSION_NAME";
+    public static final boolean DEMO_LEDGER = $DEMO_LEDGER;
 }
 EOF
 

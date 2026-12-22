@@ -14,6 +14,7 @@ public class IosSwitch extends View {
     public interface OnCheckedChangeListener { void onCheckedChanged(boolean checked); }
 
     private boolean checked;
+    private String label = "隐私模式";
     private float anim = 0f;
     private ValueAnimator animator;
     private OnCheckedChangeListener listener;
@@ -40,10 +41,16 @@ public class IosSwitch extends View {
 
     public boolean isChecked() { return checked; }
 
+    /** Sets the accessibility label, e.g. "隐私模式" / "代登". */
+    public void setLabel(String label) {
+        this.label = label == null ? "" : label;
+        updateContentDescription();
+    }
+
     public void setOnCheckedChangeListener(OnCheckedChangeListener l) { listener = l; }
 
     private void updateContentDescription() {
-        setContentDescription(checked ? "隐私模式已开启" : "隐私模式已关闭");
+        setContentDescription(label + (checked ? "已开启" : "已关闭"));
     }
 
     @Override public boolean performClick() {

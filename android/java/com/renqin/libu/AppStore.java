@@ -1,6 +1,10 @@
 package com.renqin.libu;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -66,6 +70,8 @@ public class AppStore {
     public boolean privacyMode = false;
     /** 合计账本 mode: show all gift details from every ledger together (persisted). */
     public boolean aggregateMode = false;
+    /** Whether the bundled demo ledger has already been seeded once (persisted). */
+    private boolean demoSeeded = false;
 
     public static synchronized AppStore get(Context context) {
         if (INSTANCE == null) INSTANCE = new AppStore(context.getApplicationContext());
@@ -83,6 +89,7 @@ public class AppStore {
                 JSONObject o = new JSONObject(s);
                 privacyMode = o.optBoolean("privacyMode", false);
                 aggregateMode = o.optBoolean("aggregateMode", false);
+                demoSeeded = o.optBoolean("demoSeeded", false);
                 boolean hasGlobalReturns = o.has("returns");
                 JSONArray rarr = o.optJSONArray("returns");
                 if (rarr != null) {
@@ -149,12 +156,23 @@ public class AppStore {
             }
         }
         if (!loaded) {
-            // New installs start completely empty: no bundled ledger data.
+            // New installs start empty in self-builds; 2.6.0 ships a deletable demo ledger.
             ledgers.clear();
             returns.clear();
             setActive(null);
             privacyMode = false;
             aggregateMode = false;
+            if (BuildConfig.DEMO_LEDGER) {
+                demoSeeded = true;
+                seedDemo(true, true);
+                migrated = true;
+            }
+        } else if (BuildConfig.DEMO_LEDGER && !demoSeeded) {
+            // One-time upgrade: add the demo ledger without switching away from the user's ledger.
+            // Only add demo returns when the user has no real return records yet.
+            demoSeeded = true;
+            seedDemo(false, returns.isEmpty());
+            migrated = true;
         }
         if (data == null) data = new LedgerData();
         if (migrated) save();
@@ -338,6 +356,7 @@ public class AppStore {
             o.put("statusVersion", STATUS_VERSION);
             o.put("privacyMode", privacyMode);
             o.put("aggregateMode", aggregateMode);
+            o.put("demoSeeded", demoSeeded);
             o.put("activeId", activeId == null ? "" : activeId);
             JSONArray arr = new JSONArray();
             for (Ledger l : ledgers) arr.put(ledgerJson(l));
@@ -435,8 +454,10 @@ public class AppStore {
         Ledger target = findLedger(id);
         if (target == null) return false;
         boolean wasActive = id.equals(activeId);
+        boolean wasDemo = target.id.startsWith("ledger-demo-");
         ledgers.remove(target);
         deletePhotoDir(target.id);
+        if (wasDemo) removeDemoReturns();
         if (ledgers.isEmpty()) {
             setActive(null);
             aggregateMode = false;
@@ -448,6 +469,17 @@ public class AppStore {
         }
         save();
         return true;
+    }
+
+    private void removeDemoReturns() {
+        Iterator<ReturnRecord> it = returns.iterator();
+        while (it.hasNext()) {
+            ReturnRecord r = it.next();
+            if (r == null || r.id == null || !r.id.startsWith("demo-")) continue;
+            File pf = returnPhotoFile(r.id);
+            if (pf.exists()) pf.delete();
+            it.remove();
+        }
     }
 
     public int importXlsx(InputStream in, String fileName) throws Exception {
@@ -677,6 +709,272 @@ public class AppStore {
         save();
     }
 
+    // ---------- Bundled 2.6.0 demo data (deletable; disabled in self-build 1.6.8) ----------
+
+    private static void addDemoInfo(LedgerData d, String k, String v) {
+        LedgerData.InfoRow r = new LedgerData.InfoRow();
+        r.a = k; r.b = v;
+        d.infoRows.add(r);
+    }
+
+    private static void addDemoPage(LedgerData d, String page, String label, double subtotal,
+                                    String[][] rows, int startSeq) {
+        LedgerData.PageInfo pi = new LedgerData.PageInfo();
+        pi.page = page;
+        pi.photo = "demo";
+        pi.manualSubtotal = subtotal;
+        pi.footer = "示例账本 · " + label + "（演示）";
+        pi.note = "示例页 · 共 " + rows.length + " 人 · 本页合计 " + demoMoney(subtotal);
+        d.pages.add(pi);
+        for (int i = 0; i < rows.length; i++) {
+            LedgerData.Detail det = new LedgerData.Detail();
+            det.page = page;
+            det.col = i + 1;
+            det.id = page + ":" + det.col;
+            det.seq = startSeq + i + 1;
+            det.name = rows[i][0];
+            det.surname = LedgerData.guessSurname(det.name);
+            det.amount = Double.parseDouble(rows[i][1]);
+            det.note = rows[i][2];
+            det.photo = "demo";
+            d.details.add(det);
+        }
+    }
+
+    private void seedDemo(boolean activate, boolean seedReturns) {
+        Ledger l = new Ledger();
+        l.id = uniqueId("ledger-demo-");
+        l.docName = uniqueLedgerName("乔迁之喜 · 示例账本");
+        l.data = new LedgerData();
+        l.data.defaultDocName = l.docName;
+        l.data.sourceTitle = "乔迁之喜 · 示例账本（演示数据）";
+        addDemoInfo(l.data, "账本性质", "示例账本（演示数据），用于展示完整功能；可在「设置 → 切换账本」中直接删除。");
+        addDemoInfo(l.data, "礼金合计", "12 人 · 2 页 · 合计 ¥100,000.00（全部为虚构演示数据）");
+        addDemoInfo(l.data, "删除说明", "删除「示例账本」时会一并移除内置的示例回礼记录；真实账本数据不受影响。");
+
+        String[][] p1 = {
+                {"张三", "12000", "现金"},
+                {"李四", "10000", "微信"},
+                {"王五", "8888", "微信 + 红包"},
+                {"赵六", "9999", "银行转账"},
+                {"钱七", "8899", "现金"},
+                {"孙八", "6666", "支付宝"}
+        };
+        String[][] p2 = {
+                {"周九", "10000", "现金"},
+                {"吴十", "8000", "微信"},
+                {"郑小明", "7500", "微信"},
+                {"王小红", "6200", "现金"},
+                {"李建国", "5200", "微信"},
+                {"张美丽", "6648", "现金"}
+        };
+        addDemoPage(l.data, "p01", "第 1 页", 56452, p1, 0);
+        addDemoPage(l.data, "p02", "第 2 页", 43548, p2, p1.length);
+        l.data.recompute();
+        l.status = new HashMap<>();
+        for (LedgerData.Detail d : l.data.details) l.status.put(d.id, false);
+        // Show both confirmed (white) and pending (yellow) cards in the demo.
+        l.status.put("p01:1", true);
+        l.status.put("p01:2", true);
+        ensureStatuses(l);
+
+        syncActive();
+        ledgers.add(l);
+        if (activate || ledgers.size() == 1) setActive(l);
+        writeDemoPagePhoto(l.id, "p01", "第 1 页", p1, 56452);
+        writeDemoPagePhoto(l.id, "p02", "第 2 页", p2, 43548);
+        if (seedReturns && returns.isEmpty()) seedDemoReturns();
+    }
+
+    private void seedDemoReturns() {
+        Object[][] rows = {
+                {"demo-g01", "张三", 800.0, "2026-12-18", "微信回礼，另附红包", false},
+                {"demo-g02", "张三", 200.0, "2026-12-20", "现金补礼", false},
+                {"demo-g03", "李四", 600.0, "2026-12-06", "现金", false},
+                {"demo-g04", "王五", 500.0, "2026-11-28", "微信", false},
+                {"demo-g05", "王五", 300.0, "2026-12-12", "代家人回礼", true},
+                {"demo-g06", "赵六", 666.0, "2026-12-02", "微信", false},
+                {"demo-g07", "钱七", 400.0, "2026-11-15", "现金", false},
+                {"demo-g08", "孙八", 800.0, "2026-12-16", "支付宝", false},
+                {"demo-g09", "周九", 1000.0, "2026-12-10", "现金，双份礼", false},
+                {"demo-g10", "吴十", 500.0, "2026-11-20", "微信", false},
+                {"demo-g11", "郑小明", 300.0, "2026-10-18", "现金", false},
+                {"demo-g12", "王小红", 200.0, "2026-12-21", "代同事随礼", true}
+        };
+        for (Object[] row : rows) {
+            ReturnRecord r = new ReturnRecord((String) row[0], (String) row[1], (Double) row[2],
+                    (String) row[3], (String) row[4]);
+            r.proxy = (Boolean) row[5];
+            returns.add(r);
+        }
+        if (!returns.isEmpty()) writeDemoReturnPhoto(returns.get(0));
+    }
+
+    private void writeDemoPagePhoto(String ledgerId, String page, String label, String[][] rows, double subtotal) {
+        int W = 900, H = 1200;
+        Bitmap bmp = null;
+        try {
+            bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            c.drawColor(0xFFF7F0E2);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(4);
+            p.setColor(0xFFD8C9B2);
+            c.drawRect(26, 26, W - 26, H - 26, p);
+
+            p.setStyle(Paint.Style.FILL);
+            p.setTypeface(Typeface.DEFAULT_BOLD);
+            p.setColor(0xFF3B2B1A);
+            p.setTextSize(38);
+            p.setTextAlign(Paint.Align.CENTER);
+            c.drawText("乔迁之喜 · 礼簿原页（示例）", W / 2f, 92, p);
+            p.setTypeface(Typeface.DEFAULT);
+            p.setTextSize(22);
+            p.setColor(0xFF7C6B57);
+            c.drawText(label + " · 演示图片，非真实礼簿", W / 2f, 138, p);
+
+            int[] xs = {70, 160, 400, 680, 830};
+            int top = 188, headH = 64, rowH = 108;
+            p.setTextSize(26);
+            p.setTypeface(Typeface.DEFAULT_BOLD);
+            p.setColor(0xFF5A4430);
+            p.setStyle(Paint.Style.FILL);
+            c.drawRect(xs[0], top, xs[4], top + headH, fillPaint(0xFFEFE3CF));
+            String[] heads = {"列", "姓名", "礼金（元）", "备注"};
+            for (int i = 0; i < heads.length; i++) {
+                c.drawText(heads[i], (xs[i] + xs[i + 1]) / 2f, top + 43, p);
+            }
+            for (int i = 0; i < rows.length; i++) {
+                int y = top + headH + i * rowH;
+                if (i % 2 == 1) c.drawRect(xs[0], y, xs[4], y + rowH, fillPaint(0xFFFBF6EC));
+                p.setTypeface(Typeface.DEFAULT);
+                p.setColor(0xFF3B2B1A);
+                p.setTextSize(24);
+                c.drawText(String.valueOf(i + 1), (xs[0] + xs[1]) / 2f, y + 66, p);
+                p.setTypeface(Typeface.DEFAULT_BOLD);
+                p.setTextSize(28);
+                c.drawText(rows[i][0], (xs[1] + xs[2]) / 2f, y + 68, p);
+                p.setTextSize(26);
+                c.drawText(demoMoney(Double.parseDouble(rows[i][1])), (xs[2] + xs[3]) / 2f, y + 67, p);
+                p.setTypeface(Typeface.DEFAULT);
+                p.setTextSize(22);
+                p.setColor(0xFF6A5742);
+                c.drawText(rows[i][2], (xs[3] + xs[4]) / 2f, y + 65, p);
+            }
+            int bottom = top + headH + rows.length * rowH;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2);
+            p.setColor(0xFFCBBBA3);
+            for (int x : xs) c.drawLine(x, top, x, bottom, p);
+            for (int i = 0; i <= rows.length + 1; i++) {
+                int y = top + (i == 0 ? 0 : headH + (i - 1) * rowH);
+                c.drawLine(xs[0], y, xs[4], y, p);
+            }
+
+            p.setStyle(Paint.Style.FILL);
+            p.setTypeface(Typeface.DEFAULT_BOLD);
+            p.setTextSize(31);
+            p.setColor(0xFFA3453B);
+            c.drawText("本页小计：" + demoMoney(subtotal), W / 2f, 990, p);
+            p.setTypeface(Typeface.DEFAULT);
+            p.setTextSize(22);
+            p.setColor(0xFF7C6B57);
+            c.drawText("示例账本 · " + label + " · 演示图片（非真实礼簿）", W / 2f, 1044, p);
+            p.setTextSize(20);
+            p.setColor(0xFFA0917E);
+            c.drawText("可在「设置 → 切换账本」中直接删除示例账本", W / 2f, 1086, p);
+
+            File f = photoFile(ledgerId, page);
+            File dir = f.getParentFile();
+            if (dir != null) dir.mkdirs();
+            FileOutputStream fos = new FileOutputStream(f);
+            try { bmp.compress(Bitmap.CompressFormat.JPEG, 88, fos); } finally { fos.close(); }
+        } catch (Exception e) {
+            Log.w(TAG, "demo page photo failed", e);
+        } finally {
+            if (bmp != null) bmp.recycle();
+        }
+    }
+
+    private void writeDemoReturnPhoto(ReturnRecord r) {
+        if (r == null) return;
+        int W = 800, H = 600;
+        Bitmap bmp = null;
+        try {
+            bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            c.drawColor(0xFFF3E3D3);
+            Paint p = fillPaint(0xFFFFFBF6);
+            c.drawRect(40, 40, W - 40, H - 40, p);
+            p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(3);
+            p.setColor(0xFFE0C7AE);
+            c.drawRect(40, 40, W - 40, H - 40, p);
+
+            p.setStyle(Paint.Style.FILL);
+            p.setTypeface(Typeface.DEFAULT_BOLD);
+            p.setColor(0xFF3B2B1A);
+            p.setTextSize(34);
+            p.setTextAlign(Paint.Align.CENTER);
+            c.drawText("回礼备注图片（示例）", W / 2f, 112, p);
+            p.setTypeface(Typeface.DEFAULT);
+            p.setTextSize(22);
+            p.setColor(0xFF8A765F);
+            c.drawText("App 自动生成的演示图片 · 仅保存在本机", W / 2f, 156, p);
+
+            p.setTextAlign(Paint.Align.LEFT);
+            p.setColor(0xFF5A4430);
+            p.setTypeface(Typeface.DEFAULT_BOLD);
+            p.setTextSize(27);
+            c.drawText("姓名：" + r.name, 92, 242, p);
+            c.drawText("日期：" + r.date, 92, 300, p);
+            p.setColor(0xFFA3453B);
+            p.setTextSize(32);
+            c.drawText("回礼金额：" + demoMoney(r.amount == null ? 0 : r.amount), 92, 362, p);
+            p.setTypeface(Typeface.DEFAULT);
+            p.setTextSize(23);
+            p.setColor(0xFF6A5742);
+            c.drawText("备注：" + (r.note == null ? "" : r.note), 92, 428, p);
+            p.setTextSize(20);
+            p.setColor(0xFFA0917E);
+            c.drawText("截图 / 照片类备注均可通过「添加图片」从图库选择", 92, 492, p);
+
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(5);
+            p.setColor(0xFFC74A3F);
+            c.drawCircle(650, 430, 66, p);
+            p.setStyle(Paint.Style.FILL);
+            p.setTypeface(Typeface.DEFAULT_BOLD);
+            p.setTextSize(30);
+            p.setTextAlign(Paint.Align.CENTER);
+            c.drawText("示例", 650, 441, p);
+
+            File f = returnPhotoFile(r.id);
+            File dir = f.getParentFile();
+            if (dir != null) dir.mkdirs();
+            FileOutputStream fos = new FileOutputStream(f);
+            try { bmp.compress(Bitmap.CompressFormat.JPEG, 88, fos); } finally { fos.close(); }
+            r.photo = f.getName();
+        } catch (Exception e) {
+            Log.w(TAG, "demo return photo failed", e);
+        } finally {
+            if (bmp != null) bmp.recycle();
+        }
+    }
+
+    private static Paint fillPaint(int color) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(color);
+        return p;
+    }
+
+    private static String demoMoney(double v) {
+        return String.format(java.util.Locale.ROOT, "¥%,.0f", v);
+    }
+
     // ---------- Global standalone return-gift ledger ----------
 
     public ReturnRecord findReturnRecord(String id) {
@@ -701,38 +999,76 @@ public class AppStore {
         return new ArrayList<>(returns);
     }
 
-    /** Return records belonging to a person (matched by trimmed name). */
+    /** Return records belonging to a person (matched by trimmed name), including 代登 records. */
     public List<ReturnRecord> getReturnRecordsByName(String name) {
+        return getReturnRecordsByName(name, true);
+    }
+
+    public List<ReturnRecord> getReturnRecordsByName(String name, boolean includeProxy) {
         String key = name == null ? "" : name.trim();
         List<ReturnRecord> out = new ArrayList<>();
         if (key.isEmpty()) return out;
         for (ReturnRecord r : returns) {
-            if (r != null && r.name != null && r.name.trim().equals(key)) out.add(r);
+            if (r == null || r.name == null) continue;
+            if (!includeProxy && r.proxy) continue;
+            if (r.name.trim().equals(key)) out.add(r);
         }
         return out;
     }
 
+    /** Total of normal (non-代登) return records for a person. */
     public double returnTotalForName(String name) {
         double t = 0;
-        for (ReturnRecord r : getReturnRecordsByName(name)) if (r.amount != null) t += r.amount;
+        for (ReturnRecord r : getReturnRecordsByName(name, false)) if (r.amount != null) t += r.amount;
         return LedgerData.round2(t);
     }
 
-    public int returnRecordCount() { return returns.size(); }
+    /** Total of 代登 return records for a person. */
+    public double returnProxyTotalForName(String name) {
+        double t = 0;
+        for (ReturnRecord r : getReturnRecordsByName(name)) if (r.proxy && r.amount != null) t += r.amount;
+        return LedgerData.round2(t);
+    }
 
+    /** Number of normal (non-代登) return records. */
+    public int returnRecordCount() {
+        int n = 0;
+        for (ReturnRecord r : returns) if (r != null && !r.proxy) n++;
+        return n;
+    }
+
+    public int returnProxyRecordCount() {
+        int n = 0;
+        for (ReturnRecord r : returns) if (r != null && r.proxy) n++;
+        return n;
+    }
+
+    /** 回礼总计：always excludes 代登 records. */
     public double returnTotal() {
         double t = 0;
-        for (ReturnRecord r : returns) if (r != null && r.amount != null) t += r.amount;
+        for (ReturnRecord r : returns) if (r != null && !r.proxy && r.amount != null) t += r.amount;
+        return LedgerData.round2(t);
+    }
+
+    /** 代登总计：kept separate and never added to returnTotal(). */
+    public double returnProxyTotal() {
+        double t = 0;
+        for (ReturnRecord r : returns) if (r != null && r.proxy && r.amount != null) t += r.amount;
         return LedgerData.round2(t);
     }
 
     /** Adds a return record and returns the created object (null when input is invalid). */
     public ReturnRecord addReturnRecordRecord(String name, double amount, String date, String note) {
+        return addReturnRecordRecord(name, amount, date, note, false);
+    }
+
+    public ReturnRecord addReturnRecordRecord(String name, double amount, String date, String note, boolean proxy) {
         String n = name == null ? "" : name.trim();
         if (n.isEmpty()) return null;
         if (amount < 0 || amount > 100000000d) return null;
         ReturnRecord r = new ReturnRecord(newReturnId(), n, LedgerData.round2(amount),
                 date == null ? "" : date.trim(), note == null ? "" : note.trim());
+        r.proxy = proxy;
         returns.add(r);
         save();
         return r;
@@ -744,6 +1080,11 @@ public class AppStore {
 
     public boolean updateReturnRecord(String id, String name, double amount, String date, String note) {
         ReturnRecord r = findReturnRecord(id);
+        return updateReturnRecord(id, name, amount, date, note, r != null && r.proxy);
+    }
+
+    public boolean updateReturnRecord(String id, String name, double amount, String date, String note, boolean proxy) {
+        ReturnRecord r = findReturnRecord(id);
         if (r == null) return false;
         String n = name == null ? "" : name.trim();
         if (n.isEmpty()) return false;
@@ -752,6 +1093,7 @@ public class AppStore {
         r.amount = LedgerData.round2(amount);
         r.date = date == null ? "" : date.trim();
         r.note = note == null ? "" : note.trim();
+        r.proxy = proxy;
         save();
         return true;
     }

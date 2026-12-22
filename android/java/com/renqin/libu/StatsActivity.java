@@ -27,6 +27,11 @@ public class StatsActivity extends Activity {
     private int tab = 0;
     private int returnYear;
     private boolean wholeYear = false;
+    /** 0 = 查看代登（默认）, 1 = 不看代登, 2 = 仅看代登. 代登始终不计入回礼总计. */
+    private static final int STAT_PROXY_VIEW = 0;
+    private static final int STAT_PROXY_HIDE = 1;
+    private static final int STAT_PROXY_ONLY = 2;
+    private int statProxyMode = STAT_PROXY_VIEW;
     private final Set<Integer> selectedMonths = new LinkedHashSet<>();
     private LinearLayout content;
 
@@ -141,7 +146,7 @@ public class StatsActivity extends Activity {
             TextView t1 = Ui.tv(this, "还没有礼金账本", 16f, Ui.TEXT, true);
             t1.setGravity(Gravity.CENTER);
             empty.addView(t1);
-            TextView t2 = Ui.tv(this, "可到「我的」手动创建账本，或从「账本」页右上角「导入」本地表格 / 图片识别。", 13f, Ui.SECONDARY, false);
+            TextView t2 = Ui.tv(this, "可到底栏「设置」手动创建账本，或从「账簿」页右上角「导入」本地表格 / 图片识别。", 13f, Ui.SECONDARY, false);
             t2.setGravity(Gravity.CENTER);
             t2.setPadding(0, Ui.dp(this, 8), 0, 0);
             empty.addView(t2);
@@ -209,6 +214,26 @@ public class StatsActivity extends Activity {
 
     private void buildReturnStats() {
         List<ReturnRecord> all = store.getReturnRecords();
+        List<ReturnRecord> normalAll = new ArrayList<>();
+        List<ReturnRecord> proxyAll = new ArrayList<>();
+        for (ReturnRecord r : all) {
+            if (r == null) continue;
+            if (r.proxy) proxyAll.add(r); else normalAll.add(r);
+        }
+        final boolean onlyProxy = statProxyMode == STAT_PROXY_ONLY;
+        final boolean showProxy = statProxyMode != STAT_PROXY_HIDE;
+
+        // --- proxy query toggle ---
+        LinearLayout segWrap = new LinearLayout(this);
+        segWrap.setPadding(Ui.dp(this, 16), Ui.dp(this, 2), Ui.dp(this, 16), Ui.dp(this, 6));
+        Ui.Segmented proxySeg = new Ui.Segmented(this, new String[]{"查看代登", "不看代登", "仅看代登"}, statProxyMode, new Ui.OnSegSelect() {
+            @Override public void onSelect(int index) {
+                statProxyMode = index;
+                buildUi();
+            }
+        });
+        segWrap.addView(proxySeg.view, Ui.lpMatchWrap());
+        content.addView(segWrap, Ui.lpMatchWrap());
 
         // --- date selection card ---
         LinearLayout picker = card();
@@ -296,11 +321,11 @@ public class StatsActivity extends Activity {
         picker.addView(grid);
         addCard(picker, 4, 8);
 
-        // --- compute selected aggregate ---
+        // --- compute selected aggregate (normal returns only for totals) ---
         TreeMap<Integer, Agg> byMonth = new TreeMap<>();
         Agg selected = new Agg();
         Agg undated = new Agg();
-        for (ReturnRecord r : all) {
+        for (ReturnRecord r : normalAll) {
             if (r == null) continue;
             int[] ym = parseYearMonth(r.date);
             if (ym == null) {
@@ -312,6 +337,24 @@ public class StatsActivity extends Activity {
             if (ma == null) { ma = new Agg(); byMonth.put(ym[1], ma); }
             ma.add(r);
             if (wholeYear || selectedMonths.contains(ym[1])) selected.add(r);
+        }
+
+        // --- proxy aggregates for query display only (never added into normal totals) ---
+        TreeMap<Integer, Agg> proxyByMonth = new TreeMap<>();
+        Agg proxySelected = new Agg();
+        Agg proxyUndated = new Agg();
+        for (ReturnRecord r : proxyAll) {
+            if (r == null) continue;
+            int[] ym = parseYearMonth(r.date);
+            if (ym == null) {
+                proxyUndated.add(r);
+                continue;
+            }
+            if (ym[0] != returnYear) continue;
+            Agg ma = proxyByMonth.get(ym[1]);
+            if (ma == null) { ma = new Agg(); proxyByMonth.put(ym[1], ma); }
+            ma.add(r);
+            if (wholeYear || selectedMonths.contains(ym[1])) proxySelected.add(r);
         }
 
         String rangeText;
@@ -327,13 +370,31 @@ public class StatsActivity extends Activity {
             rangeText = returnYear + " 年 " + sb + " 月";
         }
 
-        LinearLayout sumCard = card();
-        sumCard.addView(Ui.tv(this, rangeText + " · 回礼统计", 12.5f, Ui.SECONDARY, false));
-        TextView big = Ui.tv(this, Ui.totalMoney(selected.rounded(), store.privacyMode), 29f, Ui.BRAND, true);
-        big.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
-        sumCard.addView(big);
         String scope = wholeYear ? "全年" : ("已选 " + selectedMonths.size() + " 个月");
-        sumCard.addView(Ui.tv(this, "共 " + selected.count + " 笔回礼 · " + scope, 12.5f, Ui.SECONDARY, false));
+        LinearLayout sumCard = card();
+        if (onlyProxy) {
+            sumCard.addView(Ui.tv(this, rangeText + " · 代登回礼统计（仅看代登）", 12.5f, Ui.SECONDARY, false));
+            TextView big = Ui.tv(this, Ui.totalMoney(proxySelected.rounded(), store.privacyMode), 29f, Ui.YELLOW_TEXT, true);
+            big.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
+            sumCard.addView(big);
+            sumCard.addView(Ui.tv(this, "共 " + proxySelected.count + " 笔代登 · " + scope + " · 不计入回礼总计", 12.5f, Ui.SECONDARY, false));
+            TextView normalNote = Ui.tv(this, "仅看代登：普通回礼 " + selected.count + " 笔不在此模式统计", 11.5f, Ui.TERTIARY, false);
+            normalNote.setPadding(0, Ui.dp(this, 4), 0, 0);
+            sumCard.addView(normalNote);
+        } else {
+            sumCard.addView(Ui.tv(this, rangeText + " · 回礼统计", 12.5f, Ui.SECONDARY, false));
+            TextView big = Ui.tv(this, Ui.totalMoney(selected.rounded(), store.privacyMode), 29f, Ui.BRAND, true);
+            big.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
+            sumCard.addView(big);
+            if (showProxy) {
+                TextView proxyLine = Ui.tv(this, "代登总计 " + Ui.totalMoney(proxySelected.rounded(), store.privacyMode)
+                        + " · " + proxySelected.count + " 笔（不计入回礼总计）", 13f, Ui.YELLOW_TEXT, true);
+                proxyLine.setPadding(0, 0, 0, Ui.dp(this, 4));
+                sumCard.addView(proxyLine);
+            }
+            sumCard.addView(Ui.tv(this, "共 " + selected.count + " 笔回礼 · " + scope
+                    + (showProxy ? " · 另代登 " + proxySelected.count + " 笔" : ""), 12.5f, Ui.SECONDARY, false));
+        }
         addCard(sumCard, 2, 8);
 
         // --- selected month breakdown ---
@@ -341,21 +402,38 @@ public class StatsActivity extends Activity {
         LinearLayout detailCard = card();
         List<Integer> showMonths = new ArrayList<>();
         if (wholeYear) {
-            for (Integer m : byMonth.keySet()) if (byMonth.get(m).count > 0) showMonths.add(m);
+            if (onlyProxy) {
+                for (Integer m : proxyByMonth.keySet()) {
+                    if (proxyByMonth.get(m).count > 0) showMonths.add(m);
+                }
+            } else {
+                for (Integer m : byMonth.keySet()) if (byMonth.get(m).count > 0) showMonths.add(m);
+                if (showProxy) {
+                    for (Integer m : proxyByMonth.keySet()) {
+                        if (proxyByMonth.get(m).count > 0 && !showMonths.contains(m)) showMonths.add(m);
+                    }
+                }
+            }
+            Collections.sort(showMonths);
         } else {
-            showMonths.addAll(selectedMonths);
+            if (onlyProxy) {
+                for (Integer m : selectedMonths) {
+                    Agg pa = proxyByMonth.get(m);
+                    if (pa != null && pa.count > 0) showMonths.add(m);
+                }
+            } else {
+                showMonths.addAll(selectedMonths);
+            }
             Collections.sort(showMonths);
         }
         if (showMonths.isEmpty()) {
-            TextView empty = Ui.tv(this, "所选范围暂无回礼记录", 13.5f, Ui.SECONDARY, false);
+            TextView empty = Ui.tv(this, onlyProxy ? "所选范围暂无代登记录" : "所选范围暂无回礼记录", 13.5f, Ui.SECONDARY, false);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 16));
             detailCard.addView(empty);
         } else {
             boolean first = true;
             for (Integer m : showMonths) {
-                Agg a = byMonth.get(m);
-                if (a == null) { a = new Agg(); }
                 if (!first) detailCard.addView(hline());
                 first = false;
                 LinearLayout row = new LinearLayout(this);
@@ -365,16 +443,34 @@ public class StatsActivity extends Activity {
                 LinearLayout left = new LinearLayout(this);
                 left.setOrientation(LinearLayout.VERTICAL);
                 left.addView(Ui.tv(this, returnYear + " 年 " + m + " 月", 14.5f, Ui.TEXT, true));
-                left.addView(Ui.tv(this, a.count + " 笔回礼", 11.5f, Ui.SECONDARY, false));
-                row.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                row.addView(Ui.tv(this, Ui.totalMoney(a.rounded(), store.privacyMode), 16.5f, Ui.TEXT, true));
+                if (onlyProxy) {
+                    Agg pa = proxyByMonth.get(m);
+                    if (pa == null) pa = new Agg();
+                    left.addView(Ui.tv(this, pa.count + " 笔代登", 11.5f, Ui.YELLOW_TEXT, true));
+                    row.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                    row.addView(Ui.tv(this, Ui.totalMoney(pa.rounded(), store.privacyMode), 16.5f, Ui.YELLOW_TEXT, true));
+                } else {
+                    Agg a = byMonth.get(m);
+                    if (a == null) { a = new Agg(); }
+                    Agg pa = proxyByMonth.get(m);
+                    if (pa == null) { pa = new Agg(); }
+                    left.addView(Ui.tv(this, a.count + " 笔回礼", 11.5f, Ui.SECONDARY, false));
+                    if (showProxy) {
+                        TextView prow = Ui.tv(this, "代登 " + pa.count + " 笔 · "
+                                + Ui.totalMoney(pa.rounded(), store.privacyMode) + "（不计入回礼总计）", 11.5f, Ui.YELLOW_TEXT, true);
+                        prow.setPadding(0, Ui.dp(this, 3), 0, 0);
+                        left.addView(prow);
+                    }
+                    row.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                    row.addView(Ui.tv(this, Ui.totalMoney(a.rounded(), store.privacyMode), 16.5f, Ui.TEXT, true));
+                }
                 detailCard.addView(row, Ui.lpMatchWrap());
             }
         }
         addCard(detailCard, 0, 8);
 
         // undated / invalid dates note (not part of month/year stats)
-        if (undated.count > 0) {
+        if (!onlyProxy && undated.count > 0) {
             LinearLayout und = card();
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -388,48 +484,74 @@ public class StatsActivity extends Activity {
             und.addView(row, Ui.lpMatchWrap());
             addCard(und, 0, 8);
         }
+        if (showProxy && proxyUndated.count > 0) {
+            LinearLayout undp = card();
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout left = new LinearLayout(this);
+            left.setOrientation(LinearLayout.VERTICAL);
+            left.addView(Ui.tv(this, "未填日期代登记录", 14f, Ui.YELLOW_TEXT, true));
+            left.addView(Ui.tv(this, proxyUndated.count + " 笔代登 · 不计入月份与年度统计", 11.5f, Ui.SECONDARY, false));
+            row.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(Ui.tv(this, "代登 " + Ui.totalMoney(proxyUndated.rounded(), store.privacyMode), 15f, Ui.YELLOW_TEXT, true));
+            undp.addView(row, Ui.lpMatchWrap());
+            addCard(undp, 0, 8);
+        }
 
         // --- key dates table at the very bottom ---
         Calendar now = Calendar.getInstance();
         int cy = now.get(Calendar.YEAR), cm = now.get(Calendar.MONTH) + 1;
         int[] pm1 = shiftMonth(cy, cm, -1);
         int[] prev2 = shiftMonth(cy, cm, -2);
-        Agg thisAgg = aggregate(all, cy, cm, false);
-        Agg lastAgg = aggregate(all, pm1[0], pm1[1], false);
-        Agg last2Agg = aggregate(all, prev2[0], prev2[1], false);
-        Agg yearAgg = aggregate(all, cy, 0, true);
+        Agg thisAgg = onlyProxy ? null : aggregate(normalAll, cy, cm, false);
+        Agg lastAgg = onlyProxy ? null : aggregate(normalAll, pm1[0], pm1[1], false);
+        Agg last2Agg = onlyProxy ? null : aggregate(normalAll, prev2[0], prev2[1], false);
+        Agg yearAgg = onlyProxy ? null : aggregate(normalAll, cy, 0, true);
+        Agg thisProxy = showProxy ? aggregate(proxyAll, cy, cm, false) : null;
+        Agg lastProxy = showProxy ? aggregate(proxyAll, pm1[0], pm1[1], false) : null;
+        Agg last2Proxy = showProxy ? aggregate(proxyAll, prev2[0], prev2[1], false) : null;
+        Agg yearProxy = showProxy ? aggregate(proxyAll, cy, 0, true) : null;
 
         addSection("重点日期");
         LinearLayout g1 = new LinearLayout(this);
         g1.setOrientation(LinearLayout.HORIZONTAL);
-        g1.addView(keyCard("本月", cy + " 年 " + cm + " 月", thisAgg), keyLp(true));
-        g1.addView(keyCard("上月", pm1[0] + " 年 " + pm1[1] + " 月", lastAgg), keyLp(false));
+        g1.addView(keyCard("本月", cy + " 年 " + cm + " 月", thisAgg, thisProxy), keyLp(true));
+        g1.addView(keyCard("上月", pm1[0] + " 年 " + pm1[1] + " 月", lastAgg, lastProxy), keyLp(false));
         addCard(g1, 0, 6);
         LinearLayout g2 = new LinearLayout(this);
         g2.setOrientation(LinearLayout.HORIZONTAL);
-        g2.addView(keyCard("上上月", prev2[0] + " 年 " + prev2[1] + " 月", last2Agg), keyLp(true));
-        g2.addView(keyCard("年度", cy + " 年累计", yearAgg), keyLp(false));
+        g2.addView(keyCard("上上月", prev2[0] + " 年 " + prev2[1] + " 月", last2Agg, last2Proxy), keyLp(true));
+        g2.addView(keyCard("年度", cy + " 年累计", yearAgg, yearProxy), keyLp(false));
         addCard(g2, 0, 6);
 
-        TextView tip = Ui.tv(this, "重点日期以今天（" + cy + " 年 " + cm + " 月）为基准；回礼为独立账本，与礼金账本无关。", 12f, Ui.TERTIARY, false);
+        TextView tip = Ui.tv(this, "重点日期以今天（" + cy + " 年 " + cm + " 月）为基准；回礼为独立账本，与礼金账本无关；代登不计入回礼总计。", 12f, Ui.TERTIARY, false);
         tip.setGravity(Gravity.CENTER);
         tip.setPadding(Ui.dp(this, 20), Ui.dp(this, 6), Ui.dp(this, 20), Ui.dp(this, 8));
         content.addView(tip, Ui.lpMatchWrap());
     }
 
-    private View keyCard(String label, String period, Agg a) {
+    private View keyCard(String label, String period, Agg a, Agg proxy) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(Ui.dp(this, 13), Ui.dp(this, 12), Ui.dp(this, 13), Ui.dp(this, 12));
         c.setBackground(Ui.roundRect(this, Ui.CARD, 14, 0, 0));
-        c.addView(Ui.tv(this, label, 13f, Ui.BLUE, true));
+        boolean proxyOnly = a == null && proxy != null;
+        Agg main = a != null ? a : (proxy != null ? proxy : new Agg());
+        c.addView(Ui.tv(this, proxyOnly ? label + " · 代登" : label, 13f, proxyOnly ? Ui.YELLOW_TEXT : Ui.BLUE, true));
         TextView per = Ui.tv(this, period, 11.5f, Ui.SECONDARY, false);
         per.setPadding(0, Ui.dp(this, 3), 0, 0);
         c.addView(per);
-        TextView amt = Ui.tv(this, Ui.totalMoney(a.rounded(), store.privacyMode), 21f, Ui.TEXT, true);
+        TextView amt = Ui.tv(this, Ui.totalMoney(main.rounded(), store.privacyMode), 21f, proxyOnly ? Ui.YELLOW_TEXT : Ui.TEXT, true);
         amt.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 2));
         c.addView(amt);
-        c.addView(Ui.tv(this, a.count + " 笔", 11.5f, Ui.SECONDARY, false));
+        c.addView(Ui.tv(this, main.count + " 笔" + (proxyOnly ? "代登" : ""), 11.5f, proxyOnly ? Ui.YELLOW_TEXT : Ui.SECONDARY, false));
+        if (a != null && proxy != null) {
+            TextView pl = Ui.tv(this, "代登总计 " + Ui.totalMoney(proxy.rounded(), store.privacyMode)
+                    + " · " + proxy.count + " 笔", 11f, Ui.YELLOW_TEXT, true);
+            pl.setPadding(0, Ui.dp(this, 4), 0, 0);
+            c.addView(pl);
+        }
         return c;
     }
 

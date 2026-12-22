@@ -9,7 +9,7 @@ import android.view.View;
 
 /** Small vector-drawn icons (search magnifier, ledger book, person). */
 public class GlyphView extends View {
-    public static final int SEARCH = 0, BOOK = 1, USER = 2;
+    public static final int SEARCH = 0, BOOK = 1, USER = 2, GIFT = 3;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final RectF rect = new RectF();
@@ -44,6 +44,21 @@ public class GlyphView extends View {
             canvas.drawLine(8.5f * s, 3.5f * s, 8.5f * s, 20.5f * s, paint);
             canvas.drawLine(11.5f * s, 8f * s, 16.5f * s, 8f * s, paint);
             canvas.drawLine(11.5f * s, 12f * s, 16.5f * s, 12f * s, paint);
+        } else if (type == GIFT) {
+            rect.set(4.2f * s, 9f * s, 19.8f * s, 20.5f * s);
+            canvas.drawRoundRect(rect, 1.8f * s, 1.8f * s, paint);
+            canvas.drawLine(3f * s, 8.5f * s, 21f * s, 8.5f * s, paint);
+            canvas.drawLine(12f * s, 8.5f * s, 12f * s, 20.5f * s, paint);
+            path.reset();
+            path.moveTo(12f * s, 7.2f * s);
+            path.cubicTo(11f * s, 2.5f * s, 5f * s, 3f * s, 7.6f * s, 7.2f * s);
+            path.cubicTo(8.8f * s, 8.6f * s, 10.6f * s, 7.8f * s, 12f * s, 7.2f * s);
+            canvas.drawPath(path, paint);
+            path.reset();
+            path.moveTo(12f * s, 7.2f * s);
+            path.cubicTo(13f * s, 2.5f * s, 19f * s, 3f * s, 16.4f * s, 7.2f * s);
+            path.cubicTo(15.2f * s, 8.6f * s, 13.4f * s, 7.8f * s, 12f * s, 7.2f * s);
+            canvas.drawPath(path, paint);
         } else {
             canvas.drawCircle(12f * s, 8f * s, 3.8f * s, paint);
             path.reset();

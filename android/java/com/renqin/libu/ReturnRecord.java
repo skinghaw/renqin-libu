@@ -10,6 +10,7 @@ public class ReturnRecord {
     public String date = "";
     public String note = "";
     public String photo = ""; // local filename under files/return_photos (empty = no note photo)
+    public boolean proxy = false; // 代登: marked separately and excluded from return totals
 
     public ReturnRecord() {}
 
@@ -34,6 +35,7 @@ public class ReturnRecord {
         o.put("date", date == null ? "" : date);
         o.put("note", note == null ? "" : note);
         o.put("photo", photo == null ? "" : photo);
+        o.put("proxy", proxy);
         return o;
     }
 
@@ -46,6 +48,7 @@ public class ReturnRecord {
         r.date = o.optString("date", "");
         r.note = o.optString("note", "");
         r.photo = o.optString("photo", "");
+        r.proxy = o.optBoolean("proxy", false);
         return r;
     }
 }

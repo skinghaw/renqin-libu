@@ -389,15 +389,28 @@ public class DetailActivity extends Activity {
         headRow.addView(addBtn);
         c.addView(headRow, Ui.lpMatchWrap());
 
+        int normalCount = 0, proxyCount = 0;
+        double proxyTotal = 0;
+        for (ReturnRecord r : recs) {
+            if (r == null) continue;
+            if (r.proxy) {
+                proxyCount++;
+                if (r.amount != null) proxyTotal += r.amount;
+            } else {
+                normalCount++;
+            }
+        }
+        proxyTotal = LedgerData.round2(proxyTotal);
         double total = store.returnTotalForName(personName);
-        String sumText = "共回礼 " + recs.size() + " 次"
-                + (recs.isEmpty() ? "" : " · 合计 " + Ui.totalMoney(total, store.privacyMode));
+        String sumText = "共回礼 " + normalCount + " 次"
+                + (normalCount == 0 ? "" : " · 合计 " + Ui.totalMoney(total, store.privacyMode))
+                + (proxyCount > 0 ? " · 含代登 " + proxyCount + " 次（代登 " + Ui.totalMoney(proxyTotal, store.privacyMode) + "，不计入合计）" : "");
         TextView sub = Ui.tv(this, sumText, 12.5f, Ui.SECONDARY, false);
         sub.setPadding(0, Ui.dp(this, 4), 0, 0);
         c.addView(sub, Ui.lpMatchWrap());
 
         if (recs.isEmpty()) {
-            TextView empty = Ui.tv(this, "还没有回礼记录。点击右上角「＋ 添加回礼」记录回礼时间与金额；记录会自动写入独立回礼账本，并同步到「我的 → 回礼记录」和回礼统计。",
+            TextView empty = Ui.tv(this, "还没有回礼记录。点击右上角「＋ 添加回礼」记录回礼时间与金额；记录会自动写入独立回礼账本，并同步到底栏「回礼」和回礼统计。",
                     12.5f, Ui.TERTIARY, false);
             empty.setLineSpacing(Ui.dp(this, 3), 1f);
             empty.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 2));
@@ -415,7 +428,19 @@ public class DetailActivity extends Activity {
             LinearLayout left = new LinearLayout(this);
             left.setOrientation(LinearLayout.VERTICAL);
             String dateText = rec.date == null || rec.date.trim().isEmpty() ? "日期未填" : rec.date.trim();
-            left.addView(Ui.tv(this, dateText + " · 第 " + (i + 1) + " 次", 14f, Ui.TEXT, true));
+            LinearLayout recHead = new LinearLayout(this);
+            recHead.setOrientation(LinearLayout.HORIZONTAL);
+            recHead.setGravity(Gravity.CENTER_VERTICAL);
+            recHead.addView(Ui.tv(this, dateText + " · 第 " + (i + 1) + " 次", 14f, Ui.TEXT, true));
+            if (rec.proxy) {
+                TextView badge = Ui.tv(this, "代登", 10.5f, Ui.YELLOW_TEXT, true);
+                badge.setPadding(Ui.dp(this, 7), Ui.dp(this, 3), Ui.dp(this, 7), Ui.dp(this, 3));
+                badge.setBackground(Ui.roundRect(this, Ui.YELLOW_BG_STRONG, 10, Ui.YELLOW_BORDER, 0.6f));
+                LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                blp.leftMargin = Ui.dp(this, 7);
+                recHead.addView(badge, blp);
+            }
+            left.addView(recHead);
             String note = rec.note == null ? "" : rec.note.trim();
             if (!note.isEmpty()) {
                 TextView nt = Ui.tv(this, note, 12.5f, Ui.SECONDARY, false);
@@ -441,7 +466,7 @@ public class DetailActivity extends Activity {
             });
             c.addView(row, Ui.lpMatchWrap());
         }
-        TextView hint = Ui.tv(this, "点击某条回礼可修改或删除 · 记录与「我的 → 回礼记录」及回礼统计实时同步",
+        TextView hint = Ui.tv(this, "点击某条回礼可修改或删除 · 记录与底栏「回礼」及回礼统计实时同步",
                 11.5f, Ui.TERTIARY, false);
         hint.setPadding(0, Ui.dp(this, 10), 0, 0);
         c.addView(hint, Ui.lpMatchWrap());
@@ -450,13 +475,13 @@ public class DetailActivity extends Activity {
 
     private void addReturnDialog() {
         String today = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date());
-        Ui.showReturnRecordDialog(this, false, personName, null, today, "", null,
+        Ui.showReturnRecordDialog(this, false, personName, null, today, "", false, null,
                 new Ui.ReturnPhotoPicker() {
                     @Override public void pickPhoto(Ui.ReturnPhotoSlot slot) { launchReturnPhotoPicker(slot); }
                 },
                 new Ui.OnReturnRecord() {
-                    @Override public void onSave(String name, double amount, String date, String note, Uri newPhotoUri, boolean removePhoto) {
-                        ReturnRecord created = store.addReturnRecordRecord(name, amount, date, note);
+                    @Override public void onSave(String name, double amount, String date, String note, boolean proxy, Uri newPhotoUri, boolean removePhoto) {
+                        ReturnRecord created = store.addReturnRecordRecord(name, amount, date, note, proxy);
                         if (created == null) {
                             Toast.makeText(DetailActivity.this, "保存失败，请检查姓名与金额", Toast.LENGTH_SHORT).show();
                             return;
@@ -466,7 +491,7 @@ public class DetailActivity extends Activity {
                             photoOk = PhotoStore.saveReturnPhoto(DetailActivity.this, store, created.id, newPhotoUri)
                                     && store.markReturnPhoto(created.id);
                         }
-                        if (photoOk) Toast.makeText(DetailActivity.this, "已添加回礼记录", Toast.LENGTH_SHORT).show();
+                        if (photoOk) Toast.makeText(DetailActivity.this, proxy ? "已添加代登回礼记录" : "已添加回礼记录", Toast.LENGTH_SHORT).show();
                         else Toast.makeText(DetailActivity.this, "记录已保存，但备注图片保存失败", Toast.LENGTH_LONG).show();
                         render(true);
                     }
@@ -478,14 +503,14 @@ public class DetailActivity extends Activity {
         if (rec == null) return;
         File pf = store.returnPhotoFile(rec.id);
         final boolean hasExisting = rec.photo != null && !rec.photo.isEmpty() && pf.exists();
-        Ui.showReturnRecordDialog(this, true, rec.name, rec.amount, rec.date, rec.note,
+        Ui.showReturnRecordDialog(this, true, rec.name, rec.amount, rec.date, rec.note, rec.proxy,
                 hasExisting ? pf.getAbsolutePath() : null,
                 new Ui.ReturnPhotoPicker() {
                     @Override public void pickPhoto(Ui.ReturnPhotoSlot slot) { launchReturnPhotoPicker(slot); }
                 },
                 new Ui.OnReturnRecord() {
-                    @Override public void onSave(String name, double amount, String date, String note, Uri newPhotoUri, boolean removePhoto) {
-                        if (!store.updateReturnRecord(rec.id, name, amount, date, note)) {
+                    @Override public void onSave(String name, double amount, String date, String note, boolean proxy, Uri newPhotoUri, boolean removePhoto) {
+                        if (!store.updateReturnRecord(rec.id, name, amount, date, note, proxy)) {
                             Toast.makeText(DetailActivity.this, "保存失败，请检查姓名与金额", Toast.LENGTH_SHORT).show();
                             return;
                         }

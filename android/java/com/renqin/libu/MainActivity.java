@@ -65,19 +65,17 @@ public class MainActivity extends Activity {
     private AppStore store;
 
     // Root bottom navigation
-    private int rootTab = 0; // 0 账本, 1 我的
+    private int rootTab = 0; // 0 账簿, 1 回礼, 2 设置
     private FrameLayout contentHost;
     private LinearLayout ledgerView, mineContent, bottomNav;
+    private FrameLayout returnsHost;
     private ScrollView mineScroll;
-    private GlyphView navBookIcon, navUserIcon;
-    private TextView navBookLabel, navUserLabel;
+    private GlyphView navBookIcon, navReturnIcon, navUserIcon;
+    private TextView navBookLabel, navReturnLabel, navUserLabel;
 
     // Ledger tab controls
     private TextView tvDocName, tvTopStatus, btnImport, btnEdit, btnMore, tvRenameDoc;
     private LinearLayout topActionBar, ledgerBody, emptyLedgerPanel, tabWrap;
-    private int ledgerMode = 0; // 0 礼金账本, 1 回礼账本
-    private Ui.Segmented modeSeg;
-    private FrameLayout returnsHost;
     private ReturnsPanel returnsPanel;
     private Ui.Segmented tabSeg, sortSeg;
     private LinearLayout sortArea, pendingChipsArea, filterSummaryRow, searchFilterRow, searchBox;
@@ -126,18 +124,13 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (store == null) return;
-        if (rootTab == 1) refreshMine();
+        if (rootTab == 2) refreshMine();
+        else if (rootTab == 1) { if (returnsPanel != null) returnsPanel.reload(); }
         else refreshAll();
     }
 
     @Override public void onBackPressed() {
-        if (rootTab == 1) { showRootTab(0, false); return; }
-        if (ledgerMode == 1) {
-            ledgerMode = 0;
-            if (modeSeg != null) modeSeg.setSelected(0, false);
-            refreshAll();
-            return;
-        }
+        if (rootTab != 0) { showRootTab(0, false); return; }
         super.onBackPressed();
     }
 
@@ -150,6 +143,13 @@ public class MainActivity extends Activity {
 
         contentHost = new FrameLayout(this);
         ledgerView = buildLedgerView();
+        returnsHost = new FrameLayout(this);
+        returnsHost.setBackgroundColor(Ui.BG);
+        returnsHost.setVisibility(View.GONE);
+        returnsPanel = new ReturnsPanel(this, store, true, null, new Runnable() {
+            @Override public void run() { refreshMine(); }
+        });
+        returnsHost.addView(returnsPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         mineScroll = new ScrollView(this);
         mineScroll.setBackgroundColor(Ui.BG);
         mineScroll.setFillViewport(true);
@@ -159,6 +159,7 @@ public class MainActivity extends Activity {
         mineContent.setPadding(0, 0, 0, Ui.dp(this, 30));
         mineScroll.addView(mineContent);
         contentHost.addView(ledgerView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        contentHost.addView(returnsHost, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         contentHost.addView(mineScroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(contentHost, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -187,7 +188,7 @@ public class MainActivity extends Activity {
         navBookIcon = new GlyphView(this);
         navBookIcon.setType(GlyphView.BOOK);
         bookItem.addView(navBookIcon, new LinearLayout.LayoutParams(Ui.dp(this, 25), Ui.dp(this, 25)));
-        navBookLabel = Ui.tv(this, "账本", 10.5f, Ui.BLUE, true);
+        navBookLabel = Ui.tv(this, "账簿", 10.5f, Ui.BLUE, true);
         navBookLabel.setGravity(Gravity.CENTER);
         navBookLabel.setPadding(0, Ui.dp(this, 2), 0, 0);
         bookItem.addView(navBookLabel);
@@ -196,6 +197,22 @@ public class MainActivity extends Activity {
         });
         row.addView(bookItem, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
+        LinearLayout returnItem = new LinearLayout(this);
+        returnItem.setOrientation(LinearLayout.VERTICAL);
+        returnItem.setGravity(Gravity.CENTER);
+        returnItem.setClickable(true);
+        navReturnIcon = new GlyphView(this);
+        navReturnIcon.setType(GlyphView.GIFT);
+        returnItem.addView(navReturnIcon, new LinearLayout.LayoutParams(Ui.dp(this, 25), Ui.dp(this, 25)));
+        navReturnLabel = Ui.tv(this, "回礼", 10.5f, Ui.SECONDARY, false);
+        navReturnLabel.setGravity(Gravity.CENTER);
+        navReturnLabel.setPadding(0, Ui.dp(this, 2), 0, 0);
+        returnItem.addView(navReturnLabel);
+        returnItem.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showRootTab(1, false); }
+        });
+        row.addView(returnItem, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+
         LinearLayout userItem = new LinearLayout(this);
         userItem.setOrientation(LinearLayout.VERTICAL);
         userItem.setGravity(Gravity.CENTER);
@@ -203,12 +220,12 @@ public class MainActivity extends Activity {
         navUserIcon = new GlyphView(this);
         navUserIcon.setType(GlyphView.USER);
         userItem.addView(navUserIcon, new LinearLayout.LayoutParams(Ui.dp(this, 25), Ui.dp(this, 25)));
-        navUserLabel = Ui.tv(this, "我的", 10.5f, Ui.SECONDARY, false);
+        navUserLabel = Ui.tv(this, "设置", 10.5f, Ui.SECONDARY, false);
         navUserLabel.setGravity(Gravity.CENTER);
         navUserLabel.setPadding(0, Ui.dp(this, 2), 0, 0);
         userItem.addView(navUserLabel);
         userItem.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showRootTab(1, false); }
+            @Override public void onClick(View v) { showRootTab(2, false); }
         });
         row.addView(userItem, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
@@ -218,23 +235,28 @@ public class MainActivity extends Activity {
     }
 
     private void updateBottomNav() {
-        boolean book = rootTab == 0;
+        boolean book = rootTab == 0, ret = rootTab == 1, user = rootTab == 2;
         int active = Ui.BLUE, inactive = 0xFF8E8E93;
         navBookIcon.setTint(book ? active : inactive);
         navBookLabel.setTextColor(book ? active : inactive);
         navBookLabel.setTypeface(Typeface.create("sans-serif", book ? Typeface.BOLD : Typeface.NORMAL));
-        navUserIcon.setTint(book ? inactive : active);
-        navUserLabel.setTextColor(book ? inactive : active);
-        navUserLabel.setTypeface(Typeface.create("sans-serif", book ? Typeface.NORMAL : Typeface.BOLD));
+        navReturnIcon.setTint(ret ? active : inactive);
+        navReturnLabel.setTextColor(ret ? active : inactive);
+        navReturnLabel.setTypeface(Typeface.create("sans-serif", ret ? Typeface.BOLD : Typeface.NORMAL));
+        navUserIcon.setTint(user ? active : inactive);
+        navUserLabel.setTextColor(user ? active : inactive);
+        navUserLabel.setTypeface(Typeface.create("sans-serif", user ? Typeface.BOLD : Typeface.NORMAL));
     }
 
     private void showRootTab(int idx, boolean force) {
         if (!force && rootTab == idx) return;
         rootTab = idx;
         ledgerView.setVisibility(idx == 0 ? View.VISIBLE : View.GONE);
-        mineScroll.setVisibility(idx == 1 ? View.VISIBLE : View.GONE);
+        returnsHost.setVisibility(idx == 1 ? View.VISIBLE : View.GONE);
+        mineScroll.setVisibility(idx == 2 ? View.VISIBLE : View.GONE);
         updateBottomNav();
-        if (idx == 1) refreshMine();
+        if (idx == 2) refreshMine();
+        else if (idx == 1) { if (returnsPanel != null) returnsPanel.reload(); }
         else refreshAll();
     }
 
@@ -287,32 +309,9 @@ public class MainActivity extends Activity {
         titleRow.addView(title);
         root.addView(titleRow, Ui.lpMatchWrap());
 
-        // 礼金账本 / 回礼账本 switch inside the 账本 tab
-        LinearLayout modeWrap = new LinearLayout(this);
-        modeWrap.setPadding(Ui.dp(this, 16), Ui.dp(this, 5), Ui.dp(this, 16), Ui.dp(this, 6));
-        modeSeg = new Ui.Segmented(this, new String[]{"礼金账本", "回礼账本"}, 0, new Ui.OnSegSelect() {
-            @Override public void onSelect(int index) {
-                if (ledgerMode == index) return;
-                ledgerMode = index;
-                hideKeyboard();
-                refreshAll();
-                if (ledgerMode == 1 && returnsPanel != null) returnsPanel.reload();
-            }
-        });
-        modeWrap.addView(modeSeg.view, Ui.lpMatchWrap());
-        root.addView(modeWrap, Ui.lpMatchWrap());
-
         ledgerBody = new LinearLayout(this);
         ledgerBody.setOrientation(LinearLayout.VERTICAL);
         root.addView(ledgerBody, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        returnsHost = new FrameLayout(this);
-        returnsHost.setVisibility(View.GONE);
-        returnsPanel = new ReturnsPanel(this, store, false, null, new Runnable() {
-            @Override public void run() { refreshMine(); }
-        });
-        returnsHost.addView(returnsPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        root.addView(returnsHost, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // document name row
         LinearLayout docRow = new LinearLayout(this);
@@ -563,7 +562,7 @@ public class MainActivity extends Activity {
         TextView t = Ui.tv(this, "还没有账本", 23f, Ui.TEXT, true);
         t.setPadding(0, Ui.dp(this, 14), 0, 0);
         box.addView(t);
-        TextView d = Ui.tv(this, "App 不再内置默认账本，数据需要你手动导入。\n可以导入本地 xlsx 表格，或用「图片识别」按账本顺序添加页照片：第 1 张自动绑定 P1，第 2 张绑定 P2……页内姓名、礼金、备注都会绑定到该页照片。", 13.5f, Ui.SECONDARY, false);
+        TextView d = Ui.tv(this, "当前没有账本。\n可以导入本地 xlsx 表格，或用「图片识别」按账本顺序添加页照片：第 1 张自动绑定 P1，第 2 张绑定 P2……页内姓名、礼金、备注都会绑定到该页照片。", 13.5f, Ui.SECONDARY, false);
         d.setGravity(Gravity.CENTER);
         d.setLineSpacing(Ui.dp(this, 4), 1f);
         d.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 18));
@@ -579,10 +578,10 @@ public class MainActivity extends Activity {
         b2.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { startImageImportFlow(); } });
         box.addView(b2, l1);
 
-        TextView b3 = Ui.tv(this, "去「我的」手动创建空账本", 14.5f, Ui.BLUE, true);
+        TextView b3 = Ui.tv(this, "去「设置」手动创建空账本", 14.5f, Ui.BLUE, true);
         b3.setGravity(Gravity.CENTER);
         b3.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
-        b3.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showRootTab(1, true); } });
+        b3.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showRootTab(2, true); } });
         box.addView(b3, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return box;
     }
@@ -790,19 +789,7 @@ public class MainActivity extends Activity {
 
     private void refreshAll() {
         if (store == null || tvDocName == null) return;
-        if (ledgerMode == 1) {
-            topActionBar.setVisibility(View.GONE);
-            ledgerBody.setVisibility(View.GONE);
-            emptyLedgerPanel.setVisibility(View.GONE);
-            returnsHost.setVisibility(View.VISIBLE);
-            modeSeg.setSelected(1, false);
-            if (returnsPanel != null) returnsPanel.reload();
-            refreshMine();
-            return;
-        }
-        returnsHost.setVisibility(View.GONE);
         topActionBar.setVisibility(View.VISIBLE);
-        if (modeSeg != null) modeSeg.setSelected(0, false);
         if (!store.hasLedger() || store.getActiveLedger() == null) {
             tvDocName.setText("还没有账本 · 请先导入或创建");
             tvTopStatus.setText("● 本地保存");
@@ -1609,7 +1596,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ======================= 我的 tab =======================
+    // ======================= 设置 tab =======================
 
     private void refreshMine() {
         if (mineContent == null || store == null) return;
@@ -1618,10 +1605,10 @@ public class MainActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setPadding(Ui.dp(this, 18), Ui.dp(this, 14), Ui.dp(this, 18), Ui.dp(this, 6));
-        TextView title = Ui.tv(this, "我的", 32f, Ui.TEXT, true);
+        TextView title = Ui.tv(this, "设置", 32f, Ui.TEXT, true);
         title.setLetterSpacing(-0.02f);
         header.addView(title);
-        TextView sub = Ui.tv(this, "账本切换 · 统计明细 · 回礼数据", 12.5f, Ui.SECONDARY, false);
+        TextView sub = Ui.tv(this, "账本切换 · 统计明细 · 数据设置", 12.5f, Ui.SECONDARY, false);
         sub.setPadding(0, Ui.dp(this, 4), 0, 0);
         header.addView(sub);
         mineContent.addView(header, Ui.lpMatchWrap());
@@ -1634,7 +1621,7 @@ public class MainActivity extends Activity {
             onCard.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16));
             onCard.setBackground(Ui.roundRect(this, Ui.CARD, 16, 0, 0));
             onCard.addView(Ui.tv(this, "还没有礼金账本", 18f, Ui.TEXT, true));
-            TextView od = Ui.tv(this, "App 不再内置默认账本。可以在这里手动创建账本并自定义名称，再到「账本」页右上角「导入」本地 xlsx 表格或图片识别导入数据。", 12.5f, Ui.SECONDARY, false);
+            TextView od = Ui.tv(this, "当前没有礼金账本。可以在这里手动创建账本并自定义名称，再到「账簿」页右上角「导入」本地 xlsx 表格或图片识别导入数据。", 12.5f, Ui.SECONDARY, false);
             od.setLineSpacing(Ui.dp(this, 3), 1f);
             od.setPadding(0, Ui.dp(this, 7), 0, Ui.dp(this, 12));
             onCard.addView(od);
@@ -1761,7 +1748,7 @@ public class MainActivity extends Activity {
             }
             aggLeft.addView(aggTitleRow, Ui.lpMatchWrap());
             TextView aggSub = Ui.tv(this,
-                    "开启后，「账本 → 礼金账本」汇总显示全部 " + store.ledgers.size()
+                    "开启后，「账簿」汇总显示全部 " + store.ledgers.size()
                             + " 个账本的礼金明细；点击人名可按来源账本查看礼金、备注、原页照片与回礼记录。此模式下仅按姓氏筛选。",
                     11.5f, Ui.SECONDARY, false);
             aggSub.setLineSpacing(Ui.dp(this, 2), 1f);
@@ -1808,33 +1795,6 @@ public class MainActivity extends Activity {
                 startActivity(it);
             }
         });
-
-        // standalone return gift ledger section
-        addMineSection("回礼账本（独立）");
-        final int rc = store.returnRecordCount();
-        double rsum = store.returnTotal();
-        LinearLayout retCard = new LinearLayout(this);
-        retCard.setOrientation(LinearLayout.VERTICAL);
-        retCard.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
-        retCard.setBackground(Ui.ripple(this, Ui.roundRect(this, Ui.CARD, 16, 0, 0), 0x10000000));
-        LinearLayout rr1 = new LinearLayout(this);
-        rr1.setOrientation(LinearLayout.HORIZONTAL);
-        rr1.setGravity(Gravity.CENTER_VERTICAL);
-        TextView rt = Ui.tv(this, "回礼记录", 16.5f, Ui.TEXT, true);
-        rr1.addView(rt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView go = Ui.tv(this, "查看 / 修改 ›", 13f, Ui.BLUE, true);
-        rr1.addView(go);
-        retCard.addView(rr1, Ui.lpMatchWrap());
-        TextView rmeta = Ui.tv(this, "共记录 " + rc + " 笔 · 回礼合计 " + Ui.totalMoney(rsum, store.privacyMode) + "\n回礼是不依赖任何礼金账本的独立总账，所有回礼都记在这里；可多次回礼，每次单独记录时间与金额。", 12.5f, Ui.SECONDARY, false);
-        rmeta.setLineSpacing(Ui.dp(this, 3), 1f);
-        rmeta.setPadding(0, Ui.dp(this, 7), 0, 0);
-        retCard.addView(rmeta);
-        retCard.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                startActivity(new Intent(MainActivity.this, ReturnsActivity.class));
-            }
-        });
-        addMineCard(retCard, 4, 6);
 
         // data actions (only when a gift ledger exists)
         if (hasLedger) {
@@ -1894,7 +1854,7 @@ public class MainActivity extends Activity {
     }
 
     private void createLedgerDialog(final Runnable after) {
-        Ui.showInputDialog(this, "创建账本", "输入账本名称，创建后可随时在「我的」重命名。", "我的账本", "账本名称",
+        Ui.showInputDialog(this, "创建账本", "输入账本名称，创建后可随时在「设置」重命名。", "我的账本", "账本名称",
                 InputType.TYPE_CLASS_TEXT, "创建", new Ui.OnInput() {
                     @Override public void onInput(String text, android.app.Dialog dialog) {
                         AppStore.Ledger l = store.createLedger(text);
@@ -1925,7 +1885,7 @@ public class MainActivity extends Activity {
         if (mineScroll != null) {
             mineScroll.post(new Runnable() {
                 @Override public void run() {
-                    if (rootTab == 1) mineScroll.scrollTo(0, y);
+                    if (rootTab == 2) mineScroll.scrollTo(0, y);
                 }
             });
         }
@@ -1940,7 +1900,7 @@ public class MainActivity extends Activity {
         if (mineScroll != null) {
             mineScroll.post(new Runnable() {
                 @Override public void run() {
-                    if (rootTab == 1) mineScroll.scrollTo(0, y);
+                    if (rootTab == 2) mineScroll.scrollTo(0, y);
                 }
             });
         }
@@ -2009,7 +1969,10 @@ public class MainActivity extends Activity {
     }
 
     private void confirmDeleteLedger(final AppStore.Ledger l) {
-        Ui.showAlert(this, "删除账本？", "将删除「" + l.docName + "」及其中的明细、确认状态与绑定照片，且不能恢复。\n回礼账本独立保存，不受影响。" + (store.ledgers.size() <= 1 ? "\n这是最后一个账本，删除后将回到「还没有账本」状态。" : ""), "删除", "取消",
+        String keepNote = l.id != null && l.id.startsWith("ledger-demo-")
+                ? "\n这是内置示例账本，删除时会一并移除内置的示例回礼记录。"
+                : "\n回礼账本独立保存，不受影响。";
+        Ui.showAlert(this, "删除账本？", "将删除「" + l.docName + "」及其中的明细、确认状态与绑定照片，且不能恢复。" + keepNote + (store.ledgers.size() <= 1 ? "\n这是最后一个账本，删除后将回到「还没有账本」状态。" : ""), "删除", "取消",
                 new Ui.OnAction() {
                     @Override public void run() {
                         boolean wasActive = l.id.equals(store.activeId);
@@ -2107,7 +2070,7 @@ public class MainActivity extends Activity {
 
     private void moreSheet() {
         if (!store.hasLedger()) {
-            Ui.showActionSheet(this, "人亲礼簿", "还没有账本 · 请先导入或到「我的」创建", new String[]{"导入本地表格（xlsx）", "图片识别导入", "关于人亲礼簿"}, -1, -1, new Ui.OnSheetSelect() {
+            Ui.showActionSheet(this, "人亲礼簿", "还没有账本 · 请先导入或到「设置」创建", new String[]{"导入本地表格（xlsx）", "图片识别导入", "关于人亲礼簿"}, -1, -1, new Ui.OnSheetSelect() {
                 @Override public void onSelect(int index) {
                     if (index == 0) openImport();
                     else if (index == 1) startImageImportFlow();
@@ -2200,8 +2163,22 @@ public class MainActivity extends Activity {
     }
 
     private void about() {
-        Ui.showAlert(this, "人亲礼簿", "版本 " + BuildConfig.VERSION_NAME
-                + "\n\n• 新增「使用合计账本」：在「我的 → 切换账本」下方开启后，「账本 → 礼金账本」汇总显示全部账本的礼金明细，仅按姓氏筛选，无按页码筛选\n• 合计模式点击人名进入详情：按来源账本分别显示礼金、该账本备注、账本名灰色标记、账本原页照片、pXX 与原表第几列\n• 人物详情页底部恢复回礼记录区（普通模式与合计模式均显示）：展示回礼次数、时间、金额，可直接添加；记录写入独立回礼账本，并同步「我的 → 回礼记录」与回礼统计\n• 账本页顶部可切换「礼金账本 / 回礼账本」；回礼账本支持顶部搜索、右侧 A–Z 拼音首字母索引\n• 回礼备注可添加图片（相册 / 截图），仅保存在本机，可点击查看大图、更换或移除\n• 不再内置默认账本：数据需手动导入，首次启动为空，可在「我的」创建账本并自定义名称\n• 导入菜单：账本页右上角「导入」→ 本地表格（xlsx）/ 图片识别 / 批量绑定照片\n• 批量绑定照片：先导入带「账本页码」的 xlsx，再多选 48 张照片或选 ZIP（文件名含 p01、p02… 自动匹配；未含页码按文件名顺序补齐），一次性写入本机并绑定到各页\n• 图片识别：按账本顺序绑定照片（第 1 张 P1、第 2 张 P2…），页内姓名、礼金、备注、原表列号与该页照片绑定；每页录入确认后默认待确认（黄色）\n• 回礼为全局独立总账：不计入、不绑定任何礼金账本，可多次回礼并记录时间与金额\n• 统计明细：礼金按账本查看；回礼可按年份、月份多选（如 6/7/8 月）与年度统计；重点日期（本月 / 上月 / 上上月 / 年度）表格在页面最下方\n• 隐私模式移至「我的」页面最底部，开启后隐藏礼金与回礼的所有合计金额\n• 账本与人物详情页均可编辑姓名、金额、备注；同名搜索、A–Z 滑动索引、按姓氏/页码筛选排序\n• 一键确认 / 恢复确认：仅修改确认状态，不影响其他数据\n• 所有数据与照片仅保存在本机，App 不内置任何照片、不上传网络\n\n图标：记事本 + 圆圈 ¥", "好", null, null);
+        String demoLine = BuildConfig.DEMO_LEDGER
+                ? "\n• 内置「乔迁之喜 · 示例账本」演示数据：12 人合计 ¥100,000、2 页示例原页照片、12 条示例回礼（含代登与备注图片），可在「设置 → 切换账本」直接删除"
+                : "";
+        String dataLine = BuildConfig.DEMO_LEDGER
+                ? "• 除示例账本外不内置其他数据：可手动导入 xlsx 或创建账本并自定义名称"
+                : "• 不再内置默认账本：数据需手动导入，首次启动为空，可在「设置」创建账本并自定义名称";
+        Ui.showAlert(this, "人亲礼簿", "版本 " + BuildConfig.VERSION_NAME + demoLine
+                + "\n\n• 底栏调整为「账簿 / 回礼 / 设置」：原账簿内的回礼账本入口移至底栏中间并改名「回礼」，原「我的」改名「设置」"
+                + "\n• 账簿页移除「礼金账本 / 回礼账本」切换，设置页移除「回礼账本（独立） / 回礼记录」入口；回礼统一从底栏中间「回礼」进入"
+                + "\n• 底栏名称「账簿」（其余界面统一使用「账本」）"
+                + "\n• 回礼记录新增「代登」开关：代登记录带专属标记，不计入回礼总计，单独列为代登总计"
+                + "\n• 底栏「回礼」点击卡片任意空白区域默认进入回礼详细页；只有点击「修改」才进入修改回礼记录"
+                + "\n• 回礼页与统计明细的代登选项顺序调整为「查看代登 / 不看代登 / 仅看代登」（默认查看代登）；「仅看代登」只显示 / 统计代登数据，代登始终不计入回礼总计"
+                + "\n• 底栏「回礼」点击人名进入独立回礼详细页：查看该人回礼情况、日期、备注、备注图片，并可增删改回礼记录"
+                + "\n• 回礼备注图片直接打开系统图库 / 相册挑选（无需额外存储权限）"
+                + "\n• 新增「使用合计账本」：在「设置 → 切换账本」下方开启后，「账簿」汇总显示全部账本的礼金明细，仅按姓氏筛选，无按页码筛选\n• 合计模式点击人名进入详情：按来源账本分别显示礼金、该账本备注、账本名灰色标记、账本原页照片、pXX 与原表第几列\n• 人物详情页底部恢复回礼记录区（普通模式与合计模式均显示）：展示回礼次数、时间、金额，可直接添加；记录写入独立回礼账本，并同步底栏「回礼」与回礼统计\n• 底栏中间「回礼」支持独立回礼总账、顶部搜索、右侧 A–Z 拼音首字母索引\n• 回礼备注可添加图片（相册 / 截图），仅保存在本机，可点击查看大图、更换或移除\n• " + dataLine.substring(2) + "\n• 导入菜单：账本页右上角「导入」→ 本地表格（xlsx）/ 图片识别 / 批量绑定照片\n• 批量绑定照片：先导入带「账本页码」的 xlsx，再多选 48 张照片或选 ZIP（文件名含 p01、p02… 自动匹配；未含页码按文件名顺序补齐），一次性写入本机并绑定到各页\n• 图片识别：按账本顺序绑定照片（第 1 张 P1、第 2 张 P2…），页内姓名、礼金、备注、原表列号与该页照片绑定；每页录入确认后默认待确认（黄色）\n• 回礼为全局独立总账：不计入、不绑定任何礼金账本，可多次回礼并记录时间与金额\n• 统计明细：礼金按账本查看；回礼可按年份、月份多选（如 6/7/8 月）与年度统计；重点日期（本月 / 上月 / 上上月 / 年度）表格在页面最下方\n• 隐私模式移至「设置」页面最底部，开启后隐藏礼金与回礼的所有合计金额\n• 账本与人物详情页均可编辑姓名、金额、备注；同名搜索、A–Z 滑动索引、按姓氏/页码筛选排序\n• 一键确认 / 恢复确认：仅修改确认状态，不影响其他数据\n• 所有账本数据与照片仅保存在本机，App 不上传网络；示例账本的演示图片由 App 在本地生成\n\n图标：记事本 + 圆圈 ¥", "好", null, null);
     }
 
     // ======================= Import / Export =======================
@@ -2623,7 +2600,7 @@ public class MainActivity extends Activity {
                 final int n = store.importXlsx(in, name);
                 resetLedgerViewState();
                 showRootTab(0, true);
-                Ui.showAlert(this, "导入成功", "已新增账本「" + store.docName + "」\n共 " + n + " 条明细，合计 " + Ui.totalMoney(store.data.totalAmount(), store.privacyMode) + "。\n\n所有明细默认待确认（黄色）；可在「我的」中切换账本。", "好", null, null);
+                Ui.showAlert(this, "导入成功", "已新增账本「" + store.docName + "」\n共 " + n + " 条明细，合计 " + Ui.totalMoney(store.data.totalAmount(), store.privacyMode) + "。\n\n所有明细默认待确认（黄色）；可在「设置」中切换账本。", "好", null, null);
             } catch (Exception e) {
                 Ui.showAlert(this, "导入失败", "未能读取这个文件，请确认它是标准 .xlsx 且包含「姓名 / 礼金」表头。\n\n" + e.getMessage(), "好", null, null);
             } finally { if (in != null) try { in.close(); } catch (Exception ignored) {} }
@@ -2632,7 +2609,7 @@ public class MainActivity extends Activity {
                 OutputStream out = getContentResolver().openOutputStream(uri, "wt");
                 if (out == null) throw new Exception("无法写入所选位置");
                 try { store.exportXlsx(out); } finally { out.close(); }
-                Ui.showAlert(this, "导出成功", "已保存 xlsx（礼金明细、分页核对、姓氏汇总、待确认清单、说明；回礼请到「回礼账本」单独导出）。\n\n可直接把该文件发给我继续修正。", "分享文件", "完成",
+                Ui.showAlert(this, "导出成功", "已保存 xlsx（礼金明细、分页核对、姓氏汇总、待确认清单、说明；回礼请到底栏「回礼」单独导出）。\n\n可直接把该文件发给我继续修正。", "分享文件", "完成",
                         new Ui.OnAction() { @Override public void run() { shareExport(); } });
             } catch (Exception e) {
                 Ui.showAlert(this, "导出失败", "写入 xlsx 时出错：\n" + e.getMessage(), "好", null, null);

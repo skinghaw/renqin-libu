@@ -868,36 +868,54 @@ public class XlsxIO {
     }
 
     private static String buildReturnsSheet(List<ReturnRecord> returns) {
-        StringBuilder sb = sheetStart(new int[]{8, 14, 14, 14, 30, 16});
-        String[] headers = {"序号", "姓名", "回礼金额(元)", "回礼日期", "备注", "备注图片"};
+        StringBuilder sb = sheetStart(new int[]{8, 14, 14, 14, 10, 30, 16});
+        String[] headers = {"序号", "姓名", "回礼金额(元)", "回礼日期", "代登", "备注", "备注图片"};
         int count = returns == null ? 0 : returns.size();
-        rowTitle(sb, 1, "人亲礼簿 · 独立回礼账本（共 " + count + " 笔，App 导出）", 6);
+        rowTitle(sb, 1, "人亲礼簿 · 独立回礼账本（共 " + count + " 笔，App 导出；代登不计入回礼合计）", 7);
         rowHeader(sb, 2, headers);
         int r = 3;
-        double total = 0;
+        double total = 0, proxyTotal = 0;
         if (returns != null) {
             for (ReturnRecord rec : returns) {
                 if (rec == null) continue;
                 sb.append("<row r=\"").append(r).append("\">");
                 numCell(sb, "A" + r, r - 2, 7);
                 strCell(sb, "B" + r, rec.name == null ? "" : rec.name, 3);
-                if (rec.amount != null) { numCell(sb, "C" + r, rec.amount, 2); total += rec.amount; }
-                else strCell(sb, "C" + r, "", 2);
+                if (rec.amount != null) {
+                    numCell(sb, "C" + r, rec.amount, 2);
+                    if (rec.proxy) proxyTotal += rec.amount; else total += rec.amount;
+                } else strCell(sb, "C" + r, "", 2);
                 strCell(sb, "D" + r, rec.date == null ? "" : rec.date, 7);
-                strCell(sb, "E" + r, rec.note == null ? "" : rec.note, 3);
-                strCell(sb, "F" + r, rec.photo != null && !rec.photo.trim().isEmpty() ? "有（仅存手机）" : "", 3);
+                strCell(sb, "E" + r, rec.proxy ? "代登" : "", 3);
+                strCell(sb, "F" + r, rec.note == null ? "" : rec.note, 3);
+                strCell(sb, "G" + r, rec.photo != null && !rec.photo.trim().isEmpty() ? "有（仅存手机）" : "", 3);
                 sb.append("</row>");
                 r++;
             }
         }
+        String range = "E3:E" + (r - 1);
+        String amountRange = "C3:C" + (r - 1);
         int tr = r;
         sb.append("<row r=\"").append(tr).append("\">");
-        strCell(sb, "A" + tr, "合计", 4);
+        strCell(sb, "A" + tr, "回礼合计（不含代登）", 4);
         strCell(sb, "B" + tr, "", 4);
-        formulaNumCell(sb, "C" + tr, "SUM(C3:C" + (tr - 1) + ")", total, 5);
+        if (r > 3) formulaNumCell(sb, "C" + tr, "SUMIF(" + range + ",\"<>代登\"," + amountRange + ")", total, 5);
+        else numCell(sb, "C" + tr, 0, 5);
         strCell(sb, "D" + tr, "", 4);
         strCell(sb, "E" + tr, "", 4);
         strCell(sb, "F" + tr, "", 4);
+        strCell(sb, "G" + tr, "", 4);
+        sb.append("</row>");
+        int pr = tr + 1;
+        sb.append("<row r=\"").append(pr).append("\">");
+        strCell(sb, "A" + pr, "代登合计（不计入回礼合计）", 4);
+        strCell(sb, "B" + pr, "", 4);
+        if (r > 3) formulaNumCell(sb, "C" + pr, "SUMIF(" + range + ",\"代登\"," + amountRange + ")", proxyTotal, 5);
+        else numCell(sb, "C" + pr, 0, 5);
+        strCell(sb, "D" + pr, "", 4);
+        strCell(sb, "E" + pr, "", 4);
+        strCell(sb, "F" + pr, "", 4);
+        strCell(sb, "G" + pr, "", 4);
         sb.append("</row>");
         sb.append("</sheetData></worksheet>");
         return sb.toString();
@@ -933,6 +951,7 @@ public class XlsxIO {
         rowTitle(sb, 1, "说明 · 独立回礼账本", 2);
         String[][] extra = {
                 {"说明", "本表为 App 的独立回礼账本，所有回礼都记录在这里，不属于任何礼金账本。"},
+                {"代登记录", "「代登」列标记为代登的记录不计入回礼合计，单独列在代登合计中；统计明细中的回礼总计同样不含代登。"},
                 {"备注图片", "备注图片只保存在手机 App 私有目录，不上传网络，也不嵌入导出的 xlsx；「备注图片」列仅标记是否已添加。"},
                 {"记录笔数", String.valueOf(returns == null ? 0 : returns.size())}
         };

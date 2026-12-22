@@ -920,7 +920,7 @@ public class Ui {
 
     // ---------- Standalone return-ledger record dialog ----------
     public interface OnReturnRecord {
-        void onSave(String name, double amount, String date, String note, Uri newPhotoUri, boolean removePhoto);
+        void onSave(String name, double amount, String date, String note, boolean proxy, Uri newPhotoUri, boolean removePhoto);
         void onDelete();
     }
 
@@ -1009,7 +1009,7 @@ public class Ui {
     }
 
     public static Dialog showReturnRecordDialog(final Activity a, boolean editing, String name, Double amount,
-                                                String date, String note, String existingPhotoPath,
+                                                String date, String note, boolean initialProxy, String existingPhotoPath,
                                                 final ReturnPhotoPicker photoPicker,
                                                 final OnReturnRecord cb) {
         final Dialog d = new Dialog(a);
@@ -1023,7 +1023,7 @@ public class Ui {
         TextView title = tv(a, editing ? "修改回礼记录" : "添加回礼记录", 18f, TEXT, true);
         title.setGravity(Gravity.CENTER);
         box.addView(title);
-        TextView sub = tv(a, "独立回礼账本 · 不计入任何礼金账本", 12.5f, SECONDARY, false);
+        TextView sub = tv(a, "独立回礼账本 · 不计入任何礼金账本 · 可标记代登", 12.5f, SECONDARY, false);
         sub.setGravity(Gravity.CENTER);
         sub.setPadding(0, dp(a, 4), 0, dp(a, 6));
         box.addView(sub);
@@ -1073,6 +1073,33 @@ public class Ui {
         addFormLabel(a, box, "备注（可留空）", 8);
         final EditText etNote = formEdit(a, note == null ? "" : note, "例如：现金 / 微信 / 礼品", InputType.TYPE_CLASS_TEXT, false, 0);
         box.addView(etNote, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        addFormLabel(a, box, "代登", 8);
+        LinearLayout proxyRow = new LinearLayout(a);
+        proxyRow.setOrientation(LinearLayout.HORIZONTAL);
+        proxyRow.setGravity(Gravity.CENTER_VERTICAL);
+        proxyRow.setPadding(dp(a, 12), dp(a, 7), dp(a, 10), dp(a, 7));
+        proxyRow.setBackground(roundRect(a, FIELD_BG, 12, 0, 0));
+        proxyRow.setClickable(true);
+        LinearLayout proxyLeft = new LinearLayout(a);
+        proxyLeft.setOrientation(LinearLayout.VERTICAL);
+        proxyLeft.addView(tv(a, "代登记录", 14f, TEXT, true));
+        TextView proxySub = tv(a, "开启后带「代登」标记，不计入回礼总计", 11.5f, SECONDARY, false);
+        proxySub.setPadding(0, dp(a, 2), 0, 0);
+        proxyLeft.addView(proxySub);
+        proxyRow.addView(proxyLeft, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final IosSwitch proxySwitch = new IosSwitch(a);
+        proxySwitch.setLabel("代登");
+        proxySwitch.setChecked(initialProxy);
+        LinearLayout.LayoutParams proxySwLp = new LinearLayout.LayoutParams(dp(a, 48), dp(a, 29));
+        proxySwLp.leftMargin = dp(a, 8);
+        proxyRow.addView(proxySwitch, proxySwLp);
+        proxyRow.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { proxySwitch.performClick(); }
+        });
+        LinearLayout.LayoutParams proxyRowLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        proxyRowLp.topMargin = dp(a, 5);
+        box.addView(proxyRow, proxyRowLp);
 
         addFormLabel(a, box, "备注图片（可选，可放截图）", 8);
         LinearLayout photoRow = new LinearLayout(a);
@@ -1174,12 +1201,16 @@ public class Ui {
                 }
                 d.dismiss();
                 if (cb != null) cb.onSave(nm, LedgerData.round2(val), dt, etNote.getText().toString().trim(),
-                        photoSlot.pickedUri(), photoSlot.isRemoved());
+                        proxySwitch.isChecked(), photoSlot.pickedUri(), photoSlot.isRemoved());
             }
         });
         btns.addView(save);
         box.addView(btns, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 48)));
-        d.setContentView(box);
+        ScrollView dialogScroll = new ScrollView(a);
+        dialogScroll.setVerticalScrollBarEnabled(false);
+        dialogScroll.setBackgroundColor(Color.TRANSPARENT);
+        dialogScroll.addView(box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        d.setContentView(dialogScroll);
         d.show();
         styleDialog(d, (int) (a.getResources().getDisplayMetrics().widthPixels * 0.92f));
         if (d.getWindow() != null) d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);

@@ -58,13 +58,19 @@ public class ReturnsPanel extends LinearLayout {
     private GlyphView searchIcon;
     private LinearLayout filterRow;
     private TextView tvFilterInfo;
-    private TextView sumTitle, sumBig, sumSub;
+    private TextView sumTitle, sumBig, sumSub, sumProxy;
     private LinearLayout listBox;
     private ScrollView listScroll;
     private AlphaIndexBar alphaBar;
 
     private String searchQuery = "";
     private String letterFilter = null;
+    /** 0 = 查看代登（默认）, 1 = 不看代登, 2 = 仅看代登. Return totals always exclude 代登. */
+    private static final int PROXY_VIEW = 0;
+    private static final int PROXY_HIDE = 1;
+    private static final int PROXY_ONLY = 2;
+    private int proxyMode = PROXY_VIEW;
+    private Ui.Segmented proxySeg;
     private boolean ignoreSearchChange = false;
     private Ui.ReturnPhotoSlot pendingPhotoSlot;
     private final Map<String, String> pinyinCache = new HashMap<>();
@@ -123,14 +129,14 @@ public class ReturnsPanel extends LinearLayout {
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(Ui.dp(activity, 10), Ui.dp(activity, 4), Ui.dp(activity, 10), Ui.dp(activity, 2));
 
-        if (standalone) {
-            TextView back = Ui.tv(activity, "‹ 我的", 16f, Ui.BLUE, false);
+        if (standalone && onBack != null) {
+            TextView back = Ui.tv(activity, "‹ 返回", 16f, Ui.BLUE, false);
             back.setPadding(Ui.dp(activity, 8), Ui.dp(activity, 8), Ui.dp(activity, 12), Ui.dp(activity, 8));
             back.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { if (onBack != null) onBack.run(); else activity.finish(); }
+                @Override public void onClick(View v) { onBack.run(); }
             });
             top.addView(back);
-        } else {
+        } else if (!standalone) {
             TextView miniTitle = Ui.tv(activity, "回礼账本", 17f, Ui.TEXT, true);
             miniTitle.setPadding(Ui.dp(activity, 8), Ui.dp(activity, 8), 0, Ui.dp(activity, 8));
             top.addView(miniTitle);
@@ -160,7 +166,7 @@ public class ReturnsPanel extends LinearLayout {
             LinearLayout head = new LinearLayout(activity);
             head.setOrientation(VERTICAL);
             head.setPadding(Ui.dp(activity, 18), Ui.dp(activity, 0), Ui.dp(activity, 18), Ui.dp(activity, 4));
-            TextView title = Ui.tv(activity, "回礼账本", 30f, Ui.TEXT, true);
+            TextView title = Ui.tv(activity, onBack == null ? "回礼" : "回礼账本", 30f, Ui.TEXT, true);
             title.setLetterSpacing(-0.02f);
             head.addView(title);
             TextView sub = Ui.tv(activity, "独立总账 · 所有回礼都记录在这里，不计入任何礼金账本", 12.5f, Ui.SECONDARY, false);
@@ -235,6 +241,19 @@ public class ReturnsPanel extends LinearLayout {
         searchRow.addView(searchBox, new LinearLayout.LayoutParams(0, Ui.dp(activity, 40), 1f));
         addView(searchRow, Ui.lpMatchWrap());
 
+        // 查看代登 / 不看代登 / 仅看代登 switch
+        LinearLayout proxyWrap = new LinearLayout(activity);
+        proxyWrap.setPadding(Ui.dp(activity, 16), 0, Ui.dp(activity, 16), Ui.dp(activity, 4));
+        proxySeg = new Ui.Segmented(activity, new String[]{"查看代登", "不看代登", "仅看代登"}, proxyMode, new Ui.OnSegSelect() {
+            @Override public void onSelect(int index) {
+                proxyMode = index;
+                rebuildList();
+                if (listScroll != null) listScroll.post(new Runnable() { @Override public void run() { listScroll.scrollTo(0, 0); } });
+            }
+        });
+        proxyWrap.addView(proxySeg.view, Ui.lpMatchWrap());
+        addView(proxyWrap, Ui.lpMatchWrap());
+
         filterRow = new LinearLayout(activity);
         filterRow.setOrientation(HORIZONTAL);
         filterRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -267,6 +286,10 @@ public class ReturnsPanel extends LinearLayout {
         sumBig = Ui.tv(activity, "¥0", 25f, Ui.BRAND, true);
         sumBig.setPadding(0, Ui.dp(activity, 3), 0, Ui.dp(activity, 3));
         sum.addView(sumBig);
+        sumProxy = Ui.tv(activity, "", 12.5f, Ui.YELLOW_TEXT, true);
+        sumProxy.setPadding(0, 0, 0, Ui.dp(activity, 4));
+        sumProxy.setVisibility(View.GONE);
+        sum.addView(sumProxy);
         sumSub = Ui.tv(activity, "", 12f, Ui.SECONDARY, false);
         sumSub.setLineSpacing(Ui.dp(activity, 2), 1f);
         sum.addView(sumSub);
@@ -455,10 +478,29 @@ public class ReturnsPanel extends LinearLayout {
         updateSearchClear();
     }
 
+    private boolean isVisibleInMode(ReturnRecord r) {
+        if (r == null) return false;
+        if (proxyMode == PROXY_ONLY) return r.proxy;
+        if (proxyMode == PROXY_HIDE) return !r.proxy;
+        return true;
+    }
+
+    private String visibilityHint(boolean proxy) {
+        if (proxy && proxyMode == PROXY_HIDE) return "（当前为「不看代登」，切换「查看代登」或「仅看代登」可查看）";
+        if (!proxy && proxyMode == PROXY_ONLY) return "（当前为「仅看代登」，切换「查看代登」可查看）";
+        return "";
+    }
+
     private void rebuildList() {
         if (listBox == null || store == null) return;
-        List<ReturnRecord> all = store.getReturnRecords();
-        final List<ReturnRecord> sorted = new ArrayList<>(all);
+        List<ReturnRecord> allRecords = store.getReturnRecords();
+        List<ReturnRecord> normalRecords = new ArrayList<>();
+        List<ReturnRecord> proxyRecords = new ArrayList<>();
+        for (ReturnRecord r : allRecords) {
+            if (r == null) continue;
+            if (r.proxy) proxyRecords.add(r); else normalRecords.add(r);
+        }
+        final List<ReturnRecord> sorted = new ArrayList<>(allRecords);
         Collections.sort(sorted, new Comparator<ReturnRecord>() {
             @Override public int compare(ReturnRecord a, ReturnRecord b) {
                 String da = a == null || a.date == null ? "" : a.date.trim();
@@ -475,40 +517,107 @@ public class ReturnsPanel extends LinearLayout {
         });
 
         Set<String> avail = new HashSet<>();
-        for (ReturnRecord r : all) avail.add(initialOf(r));
+        for (ReturnRecord r : sorted) {
+            if (!isVisibleInMode(r)) continue;
+            avail.add(initialOf(r));
+        }
         if (alphaBar != null) {
             alphaBar.setAvailableLetters(avail);
             alphaBar.setActiveLetter(letterFilter);
-            alphaBar.setVisibility(all.isEmpty() ? View.GONE : View.VISIBLE);
+            alphaBar.setVisibility(avail.isEmpty() ? View.GONE : View.VISIBLE);
         }
 
         List<ReturnRecord> filtered = new ArrayList<>();
         for (ReturnRecord r : sorted) {
-            if (r == null) continue;
+            if (!isVisibleInMode(r)) continue;
             if (letterFilter != null && !letterFilter.equals(initialOf(r))) continue;
             if (!matchesSearch(r, searchQuery)) continue;
             filtered.add(r);
         }
 
+        int filteredNormal = 0, filteredProxy = 0;
+        double shownNormal = 0, shownProxy = 0;
+        for (ReturnRecord r : filtered) {
+            if (r.proxy) {
+                filteredProxy++;
+                if (r.amount != null) shownProxy += r.amount;
+            } else {
+                filteredNormal++;
+                if (r.amount != null) shownNormal += r.amount;
+            }
+        }
+        shownNormal = LedgerData.round2(shownNormal);
+        shownProxy = LedgerData.round2(shownProxy);
+        double normalAll = 0, proxyAll = 0;
+        for (ReturnRecord r : normalRecords) if (r.amount != null) normalAll += r.amount;
+        for (ReturnRecord r : proxyRecords) if (r.amount != null) proxyAll += r.amount;
+        normalAll = LedgerData.round2(normalAll);
+        proxyAll = LedgerData.round2(proxyAll);
+
         boolean active = letterFilter != null || !searchQuery.isEmpty();
-        double shownTotal = 0;
-        for (ReturnRecord r : filtered) if (r.amount != null) shownTotal += r.amount;
-        shownTotal = LedgerData.round2(shownTotal);
-        double allTotal = store.returnTotal();
         String maskedNote = store.privacyMode ? " · 隐私模式已隐藏合计" : "";
 
         if (sumTitle != null) {
-            if (active) {
-                StringBuilder t = new StringBuilder("筛选结果 · ").append(filtered.size()).append(" 笔");
-                if (letterFilter != null) t.append(" · 首字母 ").append(letterFilter);
-                if (!searchQuery.isEmpty()) t.append(" · 搜索「").append(searchQuery).append("」");
-                sumTitle.setText(t.toString());
-                sumBig.setText(Ui.totalMoney(shownTotal, store.privacyMode));
-                sumSub.setText("全部回礼 " + all.size() + " 笔 · 合计 " + Ui.totalMoney(allTotal, store.privacyMode) + maskedNote);
+            if (proxyMode == PROXY_ONLY) {
+                sumBig.setTextColor(Ui.YELLOW_TEXT);
+                if (active) {
+                    StringBuilder t = new StringBuilder("筛选结果 · 代登 ").append(filteredProxy).append(" 笔");
+                    if (letterFilter != null) t.append(" · 首字母 ").append(letterFilter);
+                    if (!searchQuery.isEmpty()) t.append(" · 搜索「").append(searchQuery).append("」");
+                    sumTitle.setText(t.toString());
+                    sumBig.setText(Ui.totalMoney(shownProxy, store.privacyMode));
+                    if (sumProxy != null) {
+                        sumProxy.setVisibility(View.VISIBLE);
+                        sumProxy.setText("代登 " + filteredProxy + " 笔（不计入回礼总计）");
+                    }
+                    sumSub.setText("仅看代登 · 普通回礼 " + normalRecords.size() + " 笔不在此列表显示 · 普通回礼合计 "
+                            + Ui.totalMoney(normalAll, store.privacyMode) + maskedNote);
+                } else {
+                    sumTitle.setText("代登总计 · 仅看代登");
+                    sumBig.setText(Ui.totalMoney(proxyAll, store.privacyMode));
+                    if (sumProxy != null) {
+                        sumProxy.setVisibility(View.VISIBLE);
+                        sumProxy.setText("代登 " + proxyRecords.size() + " 笔（不计入回礼总计）");
+                    }
+                    sumSub.setText("仅显示代登数据 · 普通回礼 " + normalRecords.size() + " 笔不在此列表显示 · 普通回礼合计 "
+                            + Ui.totalMoney(normalAll, store.privacyMode) + maskedNote);
+                }
             } else {
-                sumTitle.setText("回礼总计");
-                sumBig.setText(Ui.totalMoney(allTotal, store.privacyMode));
-                sumSub.setText("共 " + all.size() + " 笔回礼 · 同一人可多次记录" + maskedNote);
+                sumBig.setTextColor(Ui.BRAND);
+                boolean showProxy = proxyMode == PROXY_VIEW;
+                if (active) {
+                    StringBuilder t = new StringBuilder("筛选结果 · ").append(filteredNormal).append(" 笔回礼");
+                    if (showProxy) t.append(" · 代登 ").append(filteredProxy).append(" 笔");
+                    if (letterFilter != null) t.append(" · 首字母 ").append(letterFilter);
+                    if (!searchQuery.isEmpty()) t.append(" · 搜索「").append(searchQuery).append("」");
+                    sumTitle.setText(t.toString());
+                    sumBig.setText(Ui.totalMoney(shownNormal, store.privacyMode));
+                    if (sumProxy != null) {
+                        if (showProxy) {
+                            sumProxy.setVisibility(View.VISIBLE);
+                            sumProxy.setText("代登总计 " + Ui.totalMoney(shownProxy, store.privacyMode)
+                                    + " · " + filteredProxy + " 笔（不计入回礼总计）");
+                        } else {
+                            sumProxy.setVisibility(View.GONE);
+                        }
+                    }
+                    sumSub.setText("全部回礼 " + normalRecords.size() + " 笔 · 合计 "
+                            + Ui.totalMoney(normalAll, store.privacyMode) + maskedNote);
+                } else {
+                    sumTitle.setText("回礼总计");
+                    sumBig.setText(Ui.totalMoney(normalAll, store.privacyMode));
+                    if (sumProxy != null) {
+                        if (showProxy) {
+                            sumProxy.setVisibility(View.VISIBLE);
+                            sumProxy.setText("代登总计 " + Ui.totalMoney(proxyAll, store.privacyMode)
+                                    + " · " + proxyRecords.size() + " 笔（不计入回礼总计）");
+                        } else {
+                            sumProxy.setVisibility(View.GONE);
+                        }
+                    }
+                    sumSub.setText("共 " + normalRecords.size() + " 笔回礼 · 同一人可多次记录"
+                            + (showProxy ? " · 另含代登 " + proxyRecords.size() + " 笔" : "") + maskedNote);
+                }
             }
         }
         if (filterRow != null) {
@@ -521,7 +630,7 @@ public class ReturnsPanel extends LinearLayout {
         }
 
         listBox.removeAllViews();
-        if (all.isEmpty()) {
+        if (normalRecords.isEmpty() && proxyRecords.isEmpty()) {
             LinearLayout empty = new LinearLayout(activity);
             empty.setOrientation(VERTICAL);
             empty.setGravity(Gravity.CENTER);
@@ -542,10 +651,25 @@ public class ReturnsPanel extends LinearLayout {
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(Ui.dp(activity, 18), Ui.dp(activity, 28), Ui.dp(activity, 18), Ui.dp(activity, 28));
             empty.setBackground(Ui.roundRect(activity, Ui.CARD, 16, 0, 0));
-            TextView t1 = Ui.tv(activity, "没有匹配的回礼记录", 15.5f, Ui.TEXT, true);
+            String title;
+            String desc;
+            if (proxyMode == PROXY_HIDE && normalRecords.isEmpty() && !proxyRecords.isEmpty()) {
+                title = "当前为「不看代登」模式";
+                desc = "当前没有普通回礼记录；切换上方「查看代登」或「仅看代登」可查看 " + proxyRecords.size() + " 笔代登记录。";
+            } else if (proxyMode == PROXY_ONLY && proxyRecords.isEmpty()) {
+                title = "还没有代登回礼记录";
+                desc = "点击上方「＋ 添加回礼记录」时打开「代登记录」开关即可添加；也可切换上方「查看代登」查看全部回礼记录。";
+            } else if (proxyMode == PROXY_ONLY && filteredProxy == 0) {
+                title = "没有匹配的代登记录";
+                desc = "可以换个关键词，或点击右侧字母 / 上方「清除」查看全部代登记录。";
+            } else {
+                title = "没有匹配的回礼记录";
+                desc = "可以换个关键词，或点击右侧字母 / 上方「清除」查看全部。";
+            }
+            TextView t1 = Ui.tv(activity, title, 15.5f, Ui.TEXT, true);
             t1.setGravity(Gravity.CENTER);
             empty.addView(t1);
-            TextView t2 = Ui.tv(activity, "可以换个关键词，或点击右侧字母 / 上方「清除」查看全部。", 12.5f, Ui.SECONDARY, false);
+            TextView t2 = Ui.tv(activity, desc, 12.5f, Ui.SECONDARY, false);
             t2.setGravity(Gravity.CENTER);
             t2.setPadding(0, Ui.dp(activity, 7), 0, 0);
             empty.addView(t2);
@@ -556,7 +680,7 @@ public class ReturnsPanel extends LinearLayout {
             }
         }
 
-        TextView tip = Ui.tv(activity, "回礼是独立账本：无论导入多少个礼金账本，这里都是同一份总账；\n礼金账本只统计礼金，不计入回礼。备注图片仅保存在本机。", 11.5f, Ui.TERTIARY, false);
+        TextView tip = Ui.tv(activity, "回礼是独立账本：无论导入多少个礼金账本，这里都是同一份总账；\n代登记录不计入回礼总计，顶部可切换「查看代登 / 不看代登 / 仅看代登」；备注图片仅保存在本机。", 11.5f, Ui.TERTIARY, false);
         tip.setGravity(Gravity.CENTER);
         tip.setLineSpacing(Ui.dp(activity, 3), 1f);
         tip.setPadding(Ui.dp(activity, 8), Ui.dp(activity, 12), Ui.dp(activity, 8), Ui.dp(activity, 8));
@@ -574,10 +698,23 @@ public class ReturnsPanel extends LinearLayout {
         LinearLayout row1 = new LinearLayout(activity);
         row1.setOrientation(HORIZONTAL);
         row1.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name = Ui.tv(activity, rec.name == null || rec.name.trim().isEmpty() ? "未填姓名" : rec.name, 16.5f, Ui.TEXT, true);
+        TextView name = Ui.tv(activity, rec.name == null || rec.name.trim().isEmpty() ? "未填姓名" : rec.name, 16.5f, Ui.BLUE, true);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setPadding(0, Ui.dp(activity, 2), 0, Ui.dp(activity, 2));
+        name.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { openReturnDetail(rec); }
+        });
         row1.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (rec.proxy) {
+            TextView badge = Ui.tv(activity, "代登", 10.5f, Ui.YELLOW_TEXT, true);
+            badge.setPadding(Ui.dp(activity, 7), Ui.dp(activity, 3), Ui.dp(activity, 7), Ui.dp(activity, 3));
+            badge.setBackground(Ui.roundRect(activity, Ui.YELLOW_BG_STRONG, 10, Ui.YELLOW_BORDER, 0.6f));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            blp.leftMargin = Ui.dp(activity, 5);
+            blp.rightMargin = Ui.dp(activity, 7);
+            row1.addView(badge, blp);
+        }
         TextView amt = Ui.tv(activity, rec.amount == null ? "金额未填" : Ui.money(rec.amount), 17f, Ui.BRAND, true);
         row1.addView(amt);
         card.addView(row1, Ui.lpMatchWrap());
@@ -629,8 +766,14 @@ public class ReturnsPanel extends LinearLayout {
 
         LinearLayout actions = new LinearLayout(activity);
         actions.setOrientation(HORIZONTAL);
-        actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
         actions.setPadding(0, Ui.dp(activity, 6), 0, 0);
+        TextView detail = Ui.tv(activity, "查看详情 ›", 12.5f, Ui.BLUE, true);
+        detail.setPadding(0, Ui.dp(activity, 4), Ui.dp(activity, 6), Ui.dp(activity, 4));
+        detail.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { openReturnDetail(rec); }
+        });
+        actions.addView(detail, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView edit = Ui.tv(activity, "修改", 12.5f, Ui.BLUE, true);
         edit.setPadding(Ui.dp(activity, 10), Ui.dp(activity, 4), Ui.dp(activity, 6), Ui.dp(activity, 4));
         edit.setOnClickListener(new View.OnClickListener() {
@@ -645,10 +788,22 @@ public class ReturnsPanel extends LinearLayout {
         actions.addView(del);
         card.addView(actions, Ui.lpMatchWrap());
 
+        // 默认点击卡片空白区域进入查看详情；只有点到「修改」才进入修改回礼记录
         card.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { editDialog(rec); }
+            @Override public void onClick(View v) { openReturnDetail(rec); }
         });
         return card;
+    }
+
+    private void openReturnDetail(ReturnRecord rec) {
+        if (rec == null) return;
+        String nm = rec.name == null ? "" : rec.name.trim();
+        if (nm.isEmpty()) return;
+        Intent it = new Intent(activity, ReturnDetailActivity.class);
+        it.putExtra("name", nm);
+        it.putExtra("showProxy", proxyMode != PROXY_HIDE);
+        it.putExtra("onlyProxy", proxyMode == PROXY_ONLY);
+        activity.startActivity(it);
     }
 
     private void openReturnPhoto(ReturnRecord rec) {
@@ -667,13 +822,13 @@ public class ReturnsPanel extends LinearLayout {
     // ======================= Add / edit / delete =======================
 
     private void addDialog() {
-        Ui.showReturnRecordDialog(activity, false, "", null, today(), "", null,
+        Ui.showReturnRecordDialog(activity, false, "", null, today(), "", proxyMode == PROXY_ONLY, null,
                 new Ui.ReturnPhotoPicker() {
                     @Override public void pickPhoto(Ui.ReturnPhotoSlot slot) { launchReturnPhotoPicker(slot); }
                 },
                 new Ui.OnReturnRecord() {
-                    @Override public void onSave(String name, double amount, String date, String note, Uri newPhotoUri, boolean removePhoto) {
-                        ReturnRecord created = store.addReturnRecordRecord(name, amount, date, note);
+                    @Override public void onSave(String name, double amount, String date, String note, boolean proxy, Uri newPhotoUri, boolean removePhoto) {
+                        ReturnRecord created = store.addReturnRecordRecord(name, amount, date, note, proxy);
                         if (created == null) {
                             Toast.makeText(activity, "保存失败，请检查姓名与金额", Toast.LENGTH_SHORT).show();
                             return;
@@ -683,8 +838,12 @@ public class ReturnsPanel extends LinearLayout {
                             photoOk = PhotoStore.saveReturnPhoto(activity, store, created.id, newPhotoUri)
                                     && store.markReturnPhoto(created.id);
                         }
-                        if (photoOk) Toast.makeText(activity, "已添加回礼记录", Toast.LENGTH_SHORT).show();
-                        else Toast.makeText(activity, "记录已保存，但备注图片保存失败", Toast.LENGTH_LONG).show();
+                        if (photoOk) {
+                            String msg = (proxy ? "已添加代登回礼记录" : "已添加回礼记录") + visibilityHint(proxy);
+                            Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show();
+                        } else {
+                            Toast.makeText(activity, "记录已保存，但备注图片保存失败", Toast.LENGTH_LONG).show();
+                        }
                         clearSearchAndFilter();
                         rebuildList();
                         if (onChanged != null) onChanged.run();
@@ -697,14 +856,14 @@ public class ReturnsPanel extends LinearLayout {
         if (rec == null) return;
         File pf = store.returnPhotoFile(rec.id);
         final boolean hasExisting = rec.photo != null && !rec.photo.isEmpty() && pf.exists();
-        Ui.showReturnRecordDialog(activity, true, rec.name, rec.amount, rec.date, rec.note,
+        Ui.showReturnRecordDialog(activity, true, rec.name, rec.amount, rec.date, rec.note, rec.proxy,
                 hasExisting ? pf.getAbsolutePath() : null,
                 new Ui.ReturnPhotoPicker() {
                     @Override public void pickPhoto(Ui.ReturnPhotoSlot slot) { launchReturnPhotoPicker(slot); }
                 },
                 new Ui.OnReturnRecord() {
-                    @Override public void onSave(String name, double amount, String date, String note, Uri newPhotoUri, boolean removePhoto) {
-                        if (!store.updateReturnRecord(rec.id, name, amount, date, note)) {
+                    @Override public void onSave(String name, double amount, String date, String note, boolean proxy, Uri newPhotoUri, boolean removePhoto) {
+                        if (!store.updateReturnRecord(rec.id, name, amount, date, note, proxy)) {
                             Toast.makeText(activity, "保存失败，请检查姓名与金额", Toast.LENGTH_SHORT).show();
                             return;
                         }
@@ -715,8 +874,12 @@ public class ReturnsPanel extends LinearLayout {
                         } else if (removePhoto) {
                             store.clearReturnPhoto(rec.id);
                         }
-                        if (photoOk) Toast.makeText(activity, "回礼记录已修改", Toast.LENGTH_SHORT).show();
-                        else Toast.makeText(activity, "记录已修改，但备注图片保存失败", Toast.LENGTH_LONG).show();
+                        if (photoOk) {
+                            String msg = "回礼记录已修改" + visibilityHint(proxy);
+                            Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show();
+                        } else {
+                            Toast.makeText(activity, "记录已修改，但备注图片保存失败", Toast.LENGTH_LONG).show();
+                        }
                         rebuildList();
                         if (onChanged != null) onChanged.run();
                     }
