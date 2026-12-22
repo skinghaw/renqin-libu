@@ -1,0 +1,16 @@
+# Build output
+android/build/
+*.apk
+*.idsig
+
+# Local signing secrets (never commit keystores)
+android/signing/
+*.keystore
+*.jks
+
+# Local ledger data / photos (never commit private data)
+*.xlsx
+*.xls
+p[0-9][0-9]*.jpg
+p[0-9][0-9]*.jpeg
+state.json
