@@ -9,7 +9,7 @@ JAVAC="$JDK/bin/javac"
 JAVA="$JDK/bin/java"
 KEYTOOL="$JDK/bin/keytool"
 BUILD="$ROOT/build"
-OUT="$ROOT/../人亲礼簿-v2.3.0.apk"
+OUT="$ROOT/../人亲礼簿-v2.4.0.apk"
 
 rm -rf "$BUILD"
 mkdir -p "$BUILD/res" "$BUILD/gen" "$BUILD/classes" "$BUILD/dex"
@@ -23,7 +23,7 @@ echo "[2/6] aapt2 link + generate R.java"
   --manifest "$ROOT/AndroidManifest.xml" \
   --java "$BUILD/gen" \
   --min-sdk-version 26 --target-sdk-version 34 \
-  --version-code 6 --version-name 2.3.0 \
+  --version-code 7 --version-name 2.4.0 \
   --auto-add-overlay \
   "$BUILD/res.zip"
 

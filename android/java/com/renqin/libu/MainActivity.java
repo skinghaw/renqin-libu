@@ -70,8 +70,12 @@ public class MainActivity extends Activity {
     private TextView navBookLabel, navUserLabel;
 
     // Ledger tab controls
-    private TextView tvDocName, tvTopStatus, btnEdit, btnMore;
-    private LinearLayout ledgerBody, emptyLedgerPanel;
+    private TextView tvDocName, tvTopStatus, btnImport, btnEdit, btnMore;
+    private LinearLayout topActionBar, ledgerBody, emptyLedgerPanel;
+    private int ledgerMode = 0; // 0 礼金账簿, 1 回礼账本
+    private Ui.Segmented modeSeg;
+    private FrameLayout returnsHost;
+    private ReturnsPanel returnsPanel;
     private Ui.Segmented tabSeg, sortSeg;
     private LinearLayout sortArea, pendingChipsArea, filterSummaryRow, searchFilterRow, searchBox;
     private GlyphView searchIcon;
@@ -124,6 +128,12 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (rootTab == 1) { showRootTab(0, false); return; }
+        if (ledgerMode == 1) {
+            ledgerMode = 0;
+            if (modeSeg != null) modeSeg.setSelected(0, false);
+            refreshAll();
+            return;
+        }
         super.onBackPressed();
     }
 
@@ -232,17 +242,17 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(Ui.BG);
 
         // top action row
-        LinearLayout topBar = new LinearLayout(this);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(Ui.dp(this, 16), Ui.dp(this, 6), Ui.dp(this, 8), 0);
+        topActionBar = new LinearLayout(this);
+        topActionBar.setOrientation(LinearLayout.HORIZONTAL);
+        topActionBar.setGravity(Gravity.CENTER_VERTICAL);
+        topActionBar.setPadding(Ui.dp(this, 16), Ui.dp(this, 6), Ui.dp(this, 8), 0);
         tvTopStatus = Ui.tv(this, "● 本地保存", 12f, Ui.GREEN_TEXT, false);
         tvTopStatus.setSingleLine(true);
         tvTopStatus.setEllipsize(TextUtils.TruncateAt.END);
-        topBar.addView(tvTopStatus, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView btnImport = navButton("导入");
+        topActionBar.addView(tvTopStatus, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        btnImport = navButton("导入");
         btnImport.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showImportMenu(); } });
-        topBar.addView(btnImport);
+        topActionBar.addView(btnImport);
         btnEdit = navButton("编辑");
         btnEdit.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -250,13 +260,13 @@ public class MainActivity extends Activity {
                 refreshAll();
             }
         });
-        topBar.addView(btnEdit);
+        topActionBar.addView(btnEdit);
         btnMore = navButton("···");
         btnMore.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20f);
         btnMore.setPadding(Ui.dp(this, 10), Ui.dp(this, 2), Ui.dp(this, 10), Ui.dp(this, 5));
         btnMore.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { moreSheet(); } });
-        topBar.addView(btnMore);
-        root.addView(topBar, Ui.lpMatchWrap());
+        topActionBar.addView(btnMore);
+        root.addView(topActionBar, Ui.lpMatchWrap());
 
         // large title row
         LinearLayout titleRow = new LinearLayout(this);
@@ -273,9 +283,32 @@ public class MainActivity extends Activity {
         titleRow.addView(title);
         root.addView(titleRow, Ui.lpMatchWrap());
 
+        // 礼金账簿 / 回礼账本 switch inside the 账簿 tab
+        LinearLayout modeWrap = new LinearLayout(this);
+        modeWrap.setPadding(Ui.dp(this, 16), Ui.dp(this, 5), Ui.dp(this, 16), Ui.dp(this, 6));
+        modeSeg = new Ui.Segmented(this, new String[]{"礼金账簿", "回礼账本"}, 0, new Ui.OnSegSelect() {
+            @Override public void onSelect(int index) {
+                if (ledgerMode == index) return;
+                ledgerMode = index;
+                hideKeyboard();
+                refreshAll();
+                if (ledgerMode == 1 && returnsPanel != null) returnsPanel.reload();
+            }
+        });
+        modeWrap.addView(modeSeg.view, Ui.lpMatchWrap());
+        root.addView(modeWrap, Ui.lpMatchWrap());
+
         ledgerBody = new LinearLayout(this);
         ledgerBody.setOrientation(LinearLayout.VERTICAL);
         root.addView(ledgerBody, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        returnsHost = new FrameLayout(this);
+        returnsHost.setVisibility(View.GONE);
+        returnsPanel = new ReturnsPanel(this, store, false, null, new Runnable() {
+            @Override public void run() { refreshMine(); }
+        });
+        returnsHost.addView(returnsPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(returnsHost, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // document name row
         LinearLayout docRow = new LinearLayout(this);
@@ -725,6 +758,19 @@ public class MainActivity extends Activity {
 
     private void refreshAll() {
         if (store == null || tvDocName == null) return;
+        if (ledgerMode == 1) {
+            topActionBar.setVisibility(View.GONE);
+            ledgerBody.setVisibility(View.GONE);
+            emptyLedgerPanel.setVisibility(View.GONE);
+            returnsHost.setVisibility(View.VISIBLE);
+            modeSeg.setSelected(1, false);
+            if (returnsPanel != null) returnsPanel.reload();
+            refreshMine();
+            return;
+        }
+        returnsHost.setVisibility(View.GONE);
+        topActionBar.setVisibility(View.VISIBLE);
+        if (modeSeg != null) modeSeg.setSelected(0, false);
         if (!store.hasLedger() || store.getActiveLedger() == null) {
             tvDocName.setText("还没有账簿 · 请先导入或创建");
             tvTopStatus.setText("● 本地保存");
@@ -738,6 +784,7 @@ public class MainActivity extends Activity {
         }
         ledgerBody.setVisibility(View.VISIBLE);
         emptyLedgerPanel.setVisibility(View.GONE);
+        btnImport.setVisibility(View.VISIBLE);
         btnEdit.setVisibility(View.VISIBLE);
         btnMore.setVisibility(View.VISIBLE);
         LedgerData data = store.data;
@@ -1486,7 +1533,7 @@ public class MainActivity extends Activity {
             });
         }
         addMineSection("关于");
-        addMineAction("关于人亲礼簿", "版本 2.3.0", Ui.BLUE, new View.OnClickListener() {
+        addMineAction("关于人亲礼簿", "版本 2.4.0", Ui.BLUE, new View.OnClickListener() {
             @Override public void onClick(View v) { about(); }
         });
 
@@ -1794,7 +1841,7 @@ public class MainActivity extends Activity {
     }
 
     private void about() {
-        Ui.showAlert(this, "人亲礼簿", "版本 2.3.0\n\n• 不再内置默认账簿：数据需手动导入，首次启动为空，可在「我的」创建账簿并自定义名称\n• 导入菜单：账簿页右上角「导入」→ 本地表格（xlsx）/ 图片识别 / 批量绑定照片\n• 批量绑定照片：先导入带「账本页码」的 xlsx，再多选 48 张照片或选 ZIP（文件名含 p01、p02… 自动匹配；未含页码按文件名顺序补齐），一次性写入本机并绑定到各页\n• 图片识别：按账簿顺序绑定照片（第 1 张 P1、第 2 张 P2…），页内姓名、礼金、备注、原表列号与该页照片绑定；每页录入确认后默认待确认（黄色）\n• 回礼为全局独立总账：不计入、不绑定任何礼金账簿，可多次回礼并记录时间与金额\n• 统计明细：礼金按账簿查看；回礼可按年份、月份多选（如 6/7/8 月）与年度统计；重点日期（本月 / 上月 / 上上月 / 年度）表格在页面最下方\n• 隐私模式移至「我的」页面最底部，开启后隐藏礼金与回礼的所有合计金额\n• 账簿与人物详情页均可编辑姓名、金额、备注；同名搜索、A–Z 滑动索引、按姓氏/页码筛选排序\n• 一键确认 / 恢复确认：仅修改确认状态，不影响其他数据\n• 所有数据与照片仅保存在本机，App 不内置任何照片、不上传网络\n\n图标：记事本 + 圆圈 ¥", "好", null, null);
+        Ui.showAlert(this, "人亲礼簿", "版本 2.4.0\n\n• 账簿页顶部可切换「礼金账簿 / 回礼账本」；回礼账本支持顶部搜索、右侧 A–Z 拼音首字母索引\n• 回礼备注可添加图片（相册 / 截图），仅保存在本机，可点击查看大图、更换或移除\n• 不再内置默认账簿：数据需手动导入，首次启动为空，可在「我的」创建账簿并自定义名称\n• 导入菜单：账簿页右上角「导入」→ 本地表格（xlsx）/ 图片识别 / 批量绑定照片\n• 批量绑定照片：先导入带「账本页码」的 xlsx，再多选 48 张照片或选 ZIP（文件名含 p01、p02… 自动匹配；未含页码按文件名顺序补齐），一次性写入本机并绑定到各页\n• 图片识别：按账簿顺序绑定照片（第 1 张 P1、第 2 张 P2…），页内姓名、礼金、备注、原表列号与该页照片绑定；每页录入确认后默认待确认（黄色）\n• 回礼为全局独立总账：不计入、不绑定任何礼金账簿，可多次回礼并记录时间与金额\n• 统计明细：礼金按账簿查看；回礼可按年份、月份多选（如 6/7/8 月）与年度统计；重点日期（本月 / 上月 / 上上月 / 年度）表格在页面最下方\n• 隐私模式移至「我的」页面最底部，开启后隐藏礼金与回礼的所有合计金额\n• 账簿与人物详情页均可编辑姓名、金额、备注；同名搜索、A–Z 滑动索引、按姓氏/页码筛选排序\n• 一键确认 / 恢复确认：仅修改确认状态，不影响其他数据\n• 所有数据与照片仅保存在本机，App 不内置任何照片、不上传网络\n\n图标：记事本 + 圆圈 ¥", "好", null, null);
     }
 
     // ======================= Import / Export =======================
@@ -2180,6 +2227,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (returnsPanel != null && returnsPanel.onActivityResult(requestCode, resultCode, data)) return;
         if (resultCode != RESULT_OK || data == null) return;
         if (requestCode == REQ_PICK_PHOTOS) {
             handlePickedPhotos(data);

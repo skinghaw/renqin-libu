@@ -9,6 +9,7 @@ public class ReturnRecord {
     public Double amount;
     public String date = "";
     public String note = "";
+    public String photo = ""; // local filename under files/return_photos (empty = no note photo)
 
     public ReturnRecord() {}
 
@@ -18,6 +19,7 @@ public class ReturnRecord {
         this.amount = amount;
         this.date = date == null ? "" : date.trim();
         this.note = note == null ? "" : note.trim();
+        this.photo = "";
     }
 
     public ReturnRecord(String id, Double amount, String date) {
@@ -31,6 +33,7 @@ public class ReturnRecord {
         if (amount == null) o.put("amount", JSONObject.NULL); else o.put("amount", amount);
         o.put("date", date == null ? "" : date);
         o.put("note", note == null ? "" : note);
+        o.put("photo", photo == null ? "" : photo);
         return o;
     }
 
@@ -42,6 +45,7 @@ public class ReturnRecord {
         r.amount = o.has("amount") && !o.isNull("amount") ? o.optDouble("amount") : null;
         r.date = o.optString("date", "");
         r.note = o.optString("note", "");
+        r.photo = o.optString("photo", "");
         return r;
     }
 }

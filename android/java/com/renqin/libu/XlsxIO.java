@@ -1,6 +1,5 @@
 package com.renqin.libu;
 
-import org.json.JSONObject;
 import com.renqin.libu.LedgerData.Detail;
 import com.renqin.libu.LedgerData.PageInfo;
 import com.renqin.libu.LedgerData.PendingItem;
@@ -869,10 +868,10 @@ public class XlsxIO {
     }
 
     private static String buildReturnsSheet(List<ReturnRecord> returns) {
-        StringBuilder sb = sheetStart(new int[]{8, 14, 14, 14, 30});
-        String[] headers = {"序号", "姓名", "回礼金额(元)", "回礼日期", "备注"};
+        StringBuilder sb = sheetStart(new int[]{8, 14, 14, 14, 30, 16});
+        String[] headers = {"序号", "姓名", "回礼金额(元)", "回礼日期", "备注", "备注图片"};
         int count = returns == null ? 0 : returns.size();
-        rowTitle(sb, 1, "人亲礼簿 · 独立回礼账本（共 " + count + " 笔，App 导出）", 5);
+        rowTitle(sb, 1, "人亲礼簿 · 独立回礼账本（共 " + count + " 笔，App 导出）", 6);
         rowHeader(sb, 2, headers);
         int r = 3;
         double total = 0;
@@ -886,6 +885,7 @@ public class XlsxIO {
                 else strCell(sb, "C" + r, "", 2);
                 strCell(sb, "D" + r, rec.date == null ? "" : rec.date, 7);
                 strCell(sb, "E" + r, rec.note == null ? "" : rec.note, 3);
+                strCell(sb, "F" + r, rec.photo != null && !rec.photo.trim().isEmpty() ? "有（仅存手机）" : "", 3);
                 sb.append("</row>");
                 r++;
             }
@@ -897,6 +897,7 @@ public class XlsxIO {
         formulaNumCell(sb, "C" + tr, "SUM(C3:C" + (tr - 1) + ")", total, 5);
         strCell(sb, "D" + tr, "", 4);
         strCell(sb, "E" + tr, "", 4);
+        strCell(sb, "F" + tr, "", 4);
         sb.append("</row>");
         sb.append("</sheetData></worksheet>");
         return sb.toString();
@@ -932,6 +933,7 @@ public class XlsxIO {
         rowTitle(sb, 1, "说明 · 独立回礼账本", 2);
         String[][] extra = {
                 {"说明", "本表为 App 的独立回礼账本，所有回礼都记录在这里，不属于任何礼金账簿。"},
+                {"备注图片", "备注图片只保存在手机 App 私有目录，不上传网络，也不嵌入导出的 xlsx；「备注图片」列仅标记是否已添加。"},
                 {"记录笔数", String.valueOf(returns == null ? 0 : returns.size())}
         };
         int r = 2;

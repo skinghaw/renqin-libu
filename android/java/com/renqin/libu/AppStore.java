@@ -601,15 +601,20 @@ public class AppStore {
         return LedgerData.round2(t);
     }
 
-    public boolean addReturnRecord(String name, double amount, String date, String note) {
+    /** Adds a return record and returns the created object (null when input is invalid). */
+    public ReturnRecord addReturnRecordRecord(String name, double amount, String date, String note) {
         String n = name == null ? "" : name.trim();
-        if (n.isEmpty()) return false;
-        if (amount < 0 || amount > 100000000d) return false;
+        if (n.isEmpty()) return null;
+        if (amount < 0 || amount > 100000000d) return null;
         ReturnRecord r = new ReturnRecord(newReturnId(), n, LedgerData.round2(amount),
                 date == null ? "" : date.trim(), note == null ? "" : note.trim());
         returns.add(r);
         save();
-        return true;
+        return r;
+    }
+
+    public boolean addReturnRecord(String name, double amount, String date, String note) {
+        return addReturnRecordRecord(name, amount, date, note) != null;
     }
 
     public boolean updateReturnRecord(String id, String name, double amount, String date, String note) {
@@ -630,10 +635,46 @@ public class AppStore {
         for (int i = returns.size() - 1; i >= 0; i--) {
             ReturnRecord r = returns.get(i);
             if (r != null && id != null && id.equals(r.id)) {
+                File pf = returnPhotoFile(id);
+                if (pf.exists()) pf.delete();
                 returns.remove(i);
                 save();
                 return true;
             }
+        }
+        return false;
+    }
+
+    // ---------- Local note photos for the standalone return-gift ledger ----------
+
+    public File returnPhotoDir() {
+        return new File(ctx.getFilesDir(), "return_photos");
+    }
+
+    public File returnPhotoFile(String returnId) {
+        return new File(returnPhotoDir(), safeId(returnId) + ".jpg");
+    }
+
+    public boolean hasReturnPhoto(String returnId) {
+        return returnId != null && !returnId.isEmpty() && returnPhotoFile(returnId).exists();
+    }
+
+    public boolean markReturnPhoto(String returnId) {
+        ReturnRecord r = findReturnRecord(returnId);
+        if (r == null) return false;
+        r.photo = returnPhotoFile(returnId).getName();
+        save();
+        return true;
+    }
+
+    public boolean clearReturnPhoto(String returnId) {
+        ReturnRecord r = findReturnRecord(returnId);
+        File f = returnPhotoFile(returnId);
+        if (f.exists()) f.delete();
+        if (r != null) {
+            r.photo = "";
+            save();
+            return true;
         }
         return false;
     }

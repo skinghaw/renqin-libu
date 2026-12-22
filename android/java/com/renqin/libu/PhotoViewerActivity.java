@@ -27,9 +27,9 @@ public class PhotoViewerActivity extends Activity {
         String page = getIntent().getStringExtra("page");
         String photo = getIntent().getStringExtra("photo");
         String title = getIntent().getStringExtra("title");
+        String returnId = getIntent().getStringExtra("returnId");
         AppStore store = AppStore.get(this);
-        String ledgerId = getIntent().getStringExtra("ledgerId");
-        if (ledgerId == null || ledgerId.isEmpty()) ledgerId = store.activeId;
+        boolean returnPhoto = returnId != null && !returnId.isEmpty();
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF000000);
@@ -38,14 +38,22 @@ public class PhotoViewerActivity extends Activity {
         iv.setBackgroundColor(0xFF000000);
         FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
         root.addView(iv, ilp);
-        InputStream in = store.openPhoto(ledgerId, page, photo);
-        if (in != null) {
-            Bitmap bmp = BitmapFactory.decodeStream(in);
-            try { in.close(); } catch (Exception ignored) {}
+        if (returnPhoto) {
+            Bitmap bmp = PhotoStore.decodeFilePreview(store.returnPhotoFile(returnId), 3000);
             if (bmp != null) iv.setImageBitmap(bmp);
-            else showMissing(root, page);
+            else showMissing(root, "回礼备注图片");
         } else {
-            showMissing(root, page);
+            String ledgerId = getIntent().getStringExtra("ledgerId");
+            if (ledgerId == null || ledgerId.isEmpty()) ledgerId = store.activeId;
+            InputStream in = store.openPhoto(ledgerId, page, photo);
+            if (in != null) {
+                Bitmap bmp = BitmapFactory.decodeStream(in);
+                try { in.close(); } catch (Exception ignored) {}
+                if (bmp != null) iv.setImageBitmap(bmp);
+                else showMissing(root, page);
+            } else {
+                showMissing(root, page);
+            }
         }
 
         TextView close = Ui.tv(this, "‹ 返回", 16f, 0xFFFFFFFF, true);
@@ -57,7 +65,7 @@ public class PhotoViewerActivity extends Activity {
         clp.setMargins(Ui.dp(this, 14), Ui.dp(this, 12), 0, 0);
         root.addView(close, clp);
 
-        String t = (title != null && !title.isEmpty()) ? title : (LedgerData.normalizePage(page) + " · 本页照片");
+        String t = (title != null && !title.isEmpty()) ? title : (returnPhoto ? "回礼备注图片" : (LedgerData.normalizePage(page) + " · 本页照片"));
         TextView tvTitle = Ui.tv(this, t, 14.5f, 0xFFFFFFFF, true);
         tvTitle.setGravity(Gravity.CENTER);
         tvTitle.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
@@ -78,7 +86,8 @@ public class PhotoViewerActivity extends Activity {
     }
 
     private void showMissing(FrameLayout root, String page) {
-        TextView tv = Ui.tv(this, "此页暂无照片\n（可在账簿页右上角「导入 → 图片识别」为该账簿添加照片）", 15f, 0xFFAEAEB2, false);
+        boolean returnPhoto = "回礼备注图片".equals(page);
+        TextView tv = Ui.tv(this, returnPhoto ? "此回礼记录暂无备注图片" : "此页暂无照片\n（可在账簿页右上角「导入 → 图片识别」为该账簿添加照片）", 15f, 0xFFAEAEB2, false);
         tv.setGravity(Gravity.CENTER);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         lp.setMargins(Ui.dp(this, 24), 0, Ui.dp(this, 24), 0);

@@ -5,11 +5,13 @@ import android.app.DatePickerDialog;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.net.Uri;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -21,9 +23,11 @@ import android.view.WindowManager;
 import android.widget.DatePicker;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.text.DecimalFormat;
 import java.text.SimpleDateFormat;
@@ -898,10 +902,99 @@ public class Ui {
     }
 
     // ---------- Standalone return-ledger record dialog ----------
-    public interface OnReturnRecord { void onSave(String name, double amount, String date, String note); void onDelete(); }
+    public interface OnReturnRecord {
+        void onSave(String name, double amount, String date, String note, Uri newPhotoUri, boolean removePhoto);
+        void onDelete();
+    }
+
+    /** Lets an Activity launch the system image picker and feed the chosen image back into the open dialog. */
+    public interface ReturnPhotoPicker {
+        void pickPhoto(ReturnPhotoSlot slot);
+    }
+
+    /** The note-image slot inside the return record dialog; keeps a pending URI until the user saves. */
+    public static class ReturnPhotoSlot {
+        private final Context ctx;
+        private final ImageView image;
+        private final TextView placeholder;
+        private final TextView pickBtn;
+        private final TextView removeBtn;
+        private final TextView hint;
+        private Uri pickedUri;
+        private boolean removed;
+        private boolean hasPhoto;
+
+        ReturnPhotoSlot(Context ctx, ImageView image, TextView placeholder, TextView pickBtn,
+                        TextView removeBtn, TextView hint) {
+            this.ctx = ctx;
+            this.image = image;
+            this.placeholder = placeholder;
+            this.pickBtn = pickBtn;
+            this.removeBtn = removeBtn;
+            this.hint = hint;
+            showEmpty();
+        }
+
+        public void setExisting(Bitmap bmp) {
+            pickedUri = null;
+            removed = false;
+            if (bmp != null) {
+                hasPhoto = true;
+                image.setImageBitmap(bmp);
+                image.setVisibility(View.VISIBLE);
+                placeholder.setVisibility(View.GONE);
+                removeBtn.setVisibility(View.VISIBLE);
+                pickBtn.setText("更换图片");
+                hint.setText("已添加备注图片（仅保存在本机）");
+            } else {
+                hasPhoto = false;
+                showEmpty();
+            }
+        }
+
+        public void setPicked(Uri uri) {
+            if (uri == null) return;
+            Bitmap bmp = PhotoStore.decodeUriPreview(ctx, uri, 360);
+            if (bmp == null) {
+                Toast.makeText(ctx, "无法读取所选图片，请换一张 JPG / PNG 图片", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            pickedUri = uri;
+            removed = false;
+            hasPhoto = true;
+            image.setImageBitmap(bmp);
+            image.setVisibility(View.VISIBLE);
+            placeholder.setVisibility(View.GONE);
+            removeBtn.setVisibility(View.VISIBLE);
+            pickBtn.setText("更换图片");
+            hint.setText("已选择新图片，保存后仅存本机");
+        }
+
+        public void clear() {
+            pickedUri = null;
+            removed = true;
+            hasPhoto = false;
+            showEmpty();
+        }
+
+        private void showEmpty() {
+            image.setImageDrawable(null);
+            image.setVisibility(View.GONE);
+            placeholder.setVisibility(View.VISIBLE);
+            removeBtn.setVisibility(View.GONE);
+            pickBtn.setText("添加图片");
+            hint.setText("未添加图片，可放截图");
+        }
+
+        public Uri pickedUri() { return pickedUri; }
+        public boolean isRemoved() { return removed; }
+        public boolean hasPhoto() { return hasPhoto; }
+    }
 
     public static Dialog showReturnRecordDialog(final Activity a, boolean editing, String name, Double amount,
-                                                String date, String note, final OnReturnRecord cb) {
+                                                String date, String note, String existingPhotoPath,
+                                                final ReturnPhotoPicker photoPicker,
+                                                final OnReturnRecord cb) {
         final Dialog d = new Dialog(a);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout box = new LinearLayout(a);
@@ -915,31 +1008,31 @@ public class Ui {
         box.addView(title);
         TextView sub = tv(a, "独立回礼账本 · 不计入任何礼金账簿", 12.5f, SECONDARY, false);
         sub.setGravity(Gravity.CENTER);
-        sub.setPadding(0, dp(a, 4), 0, dp(a, 8));
+        sub.setPadding(0, dp(a, 4), 0, dp(a, 6));
         box.addView(sub);
 
         addFormLabel(a, box, "姓名（必填）", 2);
         final EditText etName = formEdit(a, name == null ? "" : name, "对方姓名", InputType.TYPE_CLASS_TEXT, false, 0);
         box.addView(etName, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        addFormLabel(a, box, "回礼金额（元）", 10);
+        addFormLabel(a, box, "回礼金额（元）", 8);
         final EditText etAmount = formEdit(a, amount == null ? "" : plain(amount), "例如 200", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, false, 0);
         box.addView(etAmount, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        addFormLabel(a, box, "回礼日期（YYYY-MM-DD，可留空）", 10);
+        addFormLabel(a, box, "回礼日期（YYYY-MM-DD，可留空）", 8);
         LinearLayout dateRow = new LinearLayout(a);
         dateRow.setOrientation(LinearLayout.HORIZONTAL);
         dateRow.setGravity(Gravity.CENTER_VERTICAL);
         final EditText etDate = formEdit(a, date == null ? "" : date, "YYYY-MM-DD", InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE, false, 0);
         dateRow.addView(etDate, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView pick = tv(a, "选择日期", 14f, BLUE, true);
-        pick.setGravity(Gravity.CENTER);
-        pick.setPadding(dp(a, 10), dp(a, 9), dp(a, 10), dp(a, 9));
-        pick.setBackground(ripple(a, roundRect(a, 0xFFEAF3FF, 10, 0, 0), 0x22007AFF));
+        TextView pickDate = tv(a, "选择日期", 14f, BLUE, true);
+        pickDate.setGravity(Gravity.CENTER);
+        pickDate.setPadding(dp(a, 10), dp(a, 9), dp(a, 10), dp(a, 9));
+        pickDate.setBackground(ripple(a, roundRect(a, 0xFFEAF3FF, 10, 0, 0), 0x22007AFF));
         LinearLayout.LayoutParams pkp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         pkp.leftMargin = dp(a, 8);
-        dateRow.addView(pick, pkp);
-        pick.setOnClickListener(new View.OnClickListener() {
+        dateRow.addView(pickDate, pkp);
+        pickDate.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Calendar cal = Calendar.getInstance();
                 String cur = etDate.getText().toString().trim();
@@ -960,10 +1053,60 @@ public class Ui {
         drlp.topMargin = dp(a, 5);
         box.addView(dateRow, drlp);
 
-        addFormLabel(a, box, "备注（可留空）", 10);
+        addFormLabel(a, box, "备注（可留空）", 8);
         final EditText etNote = formEdit(a, note == null ? "" : note, "例如：现金 / 微信 / 礼品", InputType.TYPE_CLASS_TEXT, false, 0);
         box.addView(etNote, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        box.addView(new View(a), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 14)));
+
+        addFormLabel(a, box, "备注图片（可选，可放截图）", 8);
+        LinearLayout photoRow = new LinearLayout(a);
+        photoRow.setOrientation(LinearLayout.HORIZONTAL);
+        photoRow.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout thumbBox = new FrameLayout(a);
+        thumbBox.setBackground(roundRect(a, FIELD_BG, 12, 0x1A000000, 0.5f));
+        ImageView ivPhoto = new ImageView(a);
+        ivPhoto.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        ivPhoto.setVisibility(View.GONE);
+        thumbBox.addView(ivPhoto, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        TextView tvPlaceholder = tv(a, "截图 / 照片", 11f, TERTIARY, false);
+        tvPlaceholder.setGravity(Gravity.CENTER);
+        thumbBox.addView(tvPlaceholder, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        photoRow.addView(thumbBox, new LinearLayout.LayoutParams(dp(a, 70), dp(a, 70)));
+
+        LinearLayout photoRight = new LinearLayout(a);
+        photoRight.setOrientation(LinearLayout.VERTICAL);
+        photoRight.setPadding(dp(a, 11), 0, 0, 0);
+        TextView tvPhotoHint = tv(a, "未添加图片，可放截图", 12f, SECONDARY, false);
+        photoRight.addView(tvPhotoHint, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout photoBtns = new LinearLayout(a);
+        photoBtns.setOrientation(LinearLayout.HORIZONTAL);
+        photoBtns.setGravity(Gravity.CENTER_VERTICAL);
+        photoBtns.setPadding(0, dp(a, 7), 0, 0);
+        TextView btnPickPhoto = tv(a, "添加图片", 14f, BLUE, true);
+        btnPickPhoto.setPadding(0, dp(a, 4), dp(a, 12), dp(a, 4));
+        photoBtns.addView(btnPickPhoto);
+        TextView btnRemovePhoto = tv(a, "移除", 13f, RED, false);
+        btnRemovePhoto.setPadding(dp(a, 4), dp(a, 4), dp(a, 4), dp(a, 4));
+        btnRemovePhoto.setVisibility(View.GONE);
+        photoBtns.addView(btnRemovePhoto);
+        photoRight.addView(photoBtns, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        photoRow.addView(photoRight, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        box.addView(photoRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final ReturnPhotoSlot photoSlot = new ReturnPhotoSlot(a, ivPhoto, tvPlaceholder, btnPickPhoto, btnRemovePhoto, tvPhotoHint);
+        if (existingPhotoPath != null && !existingPhotoPath.isEmpty()) {
+            Bitmap bmp = PhotoStore.decodeFilePreview(new java.io.File(existingPhotoPath), 360);
+            if (bmp != null) photoSlot.setExisting(bmp);
+        }
+        btnPickPhoto.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (photoPicker != null) photoPicker.pickPhoto(photoSlot);
+            }
+        });
+        btnRemovePhoto.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { photoSlot.clear(); }
+        });
+
+        box.addView(new View(a), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 12)));
 
         View divider = new View(a); divider.setBackgroundColor(SEPARATOR);
         box.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(a, 0.5f))));
@@ -1013,7 +1156,8 @@ public class Ui {
                     } catch (Exception e) { etDate.setError("日期无效"); return; }
                 }
                 d.dismiss();
-                if (cb != null) cb.onSave(nm, LedgerData.round2(val), dt, etNote.getText().toString().trim());
+                if (cb != null) cb.onSave(nm, LedgerData.round2(val), dt, etNote.getText().toString().trim(),
+                        photoSlot.pickedUri(), photoSlot.isRemoved());
             }
         });
         btns.addView(save);
